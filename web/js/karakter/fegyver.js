@@ -77,3 +77,49 @@ export function keziKulonbseg(eredeti, uj) {
   });
   return Object.keys(ki).filter((m) => m !== 'megjegyzes').length ? ki : null;
 }
+
+// ---- Beépített fegyver NJK-nak és csatabeli résztvevőnek ----
+// Az NJK-k és a szörnyek csak a statblokkjuk támadásait ismerik; a DM egy kattintással felveheti az öklöt vagy
+// a rögtönzött fegyvert (Pontosság (Verekedés), a sebzés a fegyveré + Erő; Fegyvertelen harcmodorral ököl 1d6).
+export const BEEPITETT_IDK = BEEPITETT_FEGYVEREK.map((b) => b.id);
+export const VEREKEDES_FOKUSZ = 'fok_accuracy_brawling';
+const kifPlusz = (kif, plusz) => {
+  const m = String(kif).replace(/[−–]/g, '-').match(/^(\d*d\d+)([+-]\d+)?$/i);
+  if (!m) return kif;
+  const o = (m[2] ? parseInt(m[2], 10) : 0) + (Number(plusz) || 0);
+  return m[1] + (o === 0 ? '' : (o > 0 ? '+' : '') + o);
+};
+const alapSebzes = (b, fegyvertelen) => (b.id === 'fgy_fist' && fegyvertelen ? OKOL_TALENTUMMAL : b.sebzes);
+
+// Megvan-e már a lénynek ez a beépített fegyver (azonosító, fegyver vagy név szerint).
+export function vanBeepitett(id, tamadasok) {
+  const b = BEEPITETT_FEGYVEREK.find((x) => x.id === id);
+  if (!b) return false;
+  const nev = (s) => String(s || '').trim().toLowerCase();
+  return (tamadasok || []).some((t) => t.kulcs === id || t.fegyver === id || nev(t.nev_en) === nev(b.nev_en) || nev(t.nev_hu) === nev(b.nev_hu));
+}
+
+// Statblokk-támadás (az NJK-szerkesztőnek): a bónusz számolt, a sebzés a statblokk alap Erejével.
+export function statblokkBeepitett(id, sb = {}) {
+  const b = BEEPITETT_FEGYVEREK.find((x) => x.id === id);
+  if (!b) return null;
+  const fegyvertelen = (sb.talentumok || []).some((t) => t.id === FEGYVERTELEN_TALENTUM);
+  const ero = Number((sb.tulajdonsagok || {}).tul_strength) || 0;
+  return { kulcs: b.id, nev_hu: b.nev_hu, nev_en: b.nev_en, tul: 'tul_accuracy', fokusz: VEREKEDES_FOKUSZ, szamolt: true, bonusz: null,
+    sebzes: kifPlusz(alapSebzes(b, fegyvertelen), ero), fegyver: b.id, fegyvercsoport: b.csoport };
+}
+
+// Kész támadás egy lény nézetéből (csata közben, csak arra a csatára).
+export function nezetBeepitett(id, nz) {
+  const b = BEEPITETT_FEGYVEREK.find((x) => x.id === id);
+  if (!b || !nz) return null;
+  const tul = (k) => ((nz.tulajdonsagok || {})[k] || {}).ertek || 0;
+  const fok = (nz.fokuszok || {})[VEREKEDES_FOKUSZ];
+  const fegyvertelen = (nz.talentumok || []).some((t) => t.id === FEGYVERTELEN_TALENTUM);
+  const ismert = !(nz.fegyvercsoportok || []).length || (nz.fegyvercsoportok || []).includes(b.csoport);
+  const sebzes = kifPlusz(alapSebzes(b, fegyvertelen), tul('tul_strength'));
+  return { kulcs: b.id, nev_hu: b.nev_hu, nev_en: b.nev_en, tulajdonsag: 'tul_accuracy', fokusz: fok ? VEREKEDES_FOKUSZ : null,
+    tamadas: tul('tul_accuracy') + (fok ? fok.bonusz : 0) + (ismert ? 0 : -2), sebzes: ismert ? sebzes : `(${sebzes}) / 2`,
+    hatotav: null, tavolsagi: false, ketkezes: false, atuto: false, megjegyzes: ismert ? '' : 'Képzetlen fegyvercsoport.',
+    fegyver: b.id, fegyvercsoport: b.csoport, termeszetes: false, beepitett: true };
+}

@@ -1,6 +1,7 @@
 // A közös lény-nézet tesztje (web/js/jatek/leny.js). Futtatás: node tools/teszt/leny.mjs
 // A minta szörny kitalált, csak számok és azonosítók (szabálykönyvszöveg nem kerülhet a repóba).
 import * as LN from '../../web/js/jatek/leny.js';
+import * as F from '../../web/js/karakter/fegyver.js';
 import * as P from '../../web/js/jatek/proba.js';
 import { uresKarakter, uresSzint } from '../../web/js/karakter/adat.js';
 import { felszerelesFrissit } from '../../web/js/karakter/varazslo.js';
@@ -93,6 +94,30 @@ ellenoriz(kz.egeszseg.ertek === 50 && kz.egeszseg.aktualis === 12 && kz.magiapon
 // ---------- NJK (2. ütemhez előkészítve) ----------
 const njk = LN.lenyNezet({ tipus: 'njk', sor: { id: 'njk_1', nev: 'Falkavezér', adat: JSON.stringify({ statblokk: minta, erosites: er }) } }, LAPOK);
 ellenoriz(njk.nev === 'Falkavezér' && njk.egeszseg.ertek === 45 && njk.forras.tipus === 'njk', 'NJK statblokk erősítéssel');
+{
+  // Ököl az NJK-szerkesztőből: Pontosság (Verekedés), 1d3 + Erő; az erősítés (+1 Pontosság, +1 Erő, Verekedés fókusz) követi
+  const okol = F.statblokkBeepitett('fgy_fist', minta);
+  const sb = { ...minta, tamadasok: (minta.tamadasok || []).concat([okol]) };
+  ellenoriz(okol.sebzes === F.statblokkBeepitett('fgy_fist', { tulajdonsagok: { tul_strength: minta.tulajdonsagok.tul_strength } }).sebzes && okol.fegyver === 'fgy_fist' && okol.szamolt,
+    'NJK-szerkesztő: ököl a statblokk Erejével', okol);
+  const nz = LN.lenyNezet({ tipus: 'njk', sor: { id: 'njk_2', nev: 'Kocsmai verekedő', adat: { statblokk: sb, erosites: er } } }, LAPOK);
+  const t = nz.tamadasok.find((x) => x.kulcs === 'fgy_fist');
+  const ero = nz.tulajdonsagok.tul_strength.ertek;
+  ellenoriz(t && t.beepitett && t.tamadas === nz.tulajdonsagok.tul_accuracy.ertek + 2 && t.sebzes === '1d3' + (ero ? (ero > 0 ? '+' : '') + ero : ''),
+    'NJK nézet: az ököl bónusza és sebzése az erősített értékekből', t);
+  ellenoriz(F.vanBeepitett('fgy_fist', nz.tamadasok) && !F.vanBeepitett('fgy_improvised_weapon', nz.tamadasok) && F.vanBeepitett('fgy_fist', [{ nev_en: 'Fist', kulcs: 'tamadas_2' }]),
+    'van-e már ököl (azonosító vagy név szerint, a bestiárium „Fist” sora is)');
+  ellenoriz(F.statblokkBeepitett('fgy_fist', { tulajdonsagok: { tul_strength: 2 }, talentumok: [{ id: 'tal_unarmed_style', fok: 1 }] }).sebzes === '1d6+2', 'NJK Fegyvertelen harcmodorral: ököl 1d6');
+  // csata közben egy szörnynek
+  const sz = LN.lenyNezet({ tipus: 'szorny', sor: 'szo_minta' }, LAPOK);
+  const rt = F.nezetBeepitett('fgy_improvised_weapon', sz);
+  const sz2 = LN.nezetKezivel(sz, { fgy_improvised_weapon: { sebzes: '2d6' } }, [rt]);
+  const rt2 = sz2.tamadasok.find((x) => x.kulcs === 'fgy_improvised_weapon');
+  ellenoriz(rt2 && rt2.csatara && rt2.sebzes === '2d6' && rt2.eredeti.sebzes === rt.sebzes && sz.tamadasok.length + 1 === sz2.tamadasok.length,
+    'csata közben felvett rögtönzött fegyver egy szörnynek, kézi módosítással', rt2);
+  const kepzetlen = F.nezetBeepitett('fgy_fist', { ...sz, fegyvercsoportok: ['fcs_axes'] });
+  ellenoriz(kepzetlen.tamadas === F.nezetBeepitett('fgy_fist', sz).tamadas - 2 && /\/ 2$/.test(kepzetlen.sebzes), 'képzetlen Verekedés: −2 és fél sebzés', kepzetlen);
+}
 
 // ---------- Karakter ----------
 const k = uresKarakter({ nev: 'Brigitte', forrasok: ['Alapkönyv', 'Companion'] });

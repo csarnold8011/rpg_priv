@@ -69,9 +69,9 @@ function CsataSav({ szerver, allapot, naploz }) {
   // a saját résztvevők lény-nézete (karakterlap vagy a követő statblokkja)
   const nezetek = useMemo(() => {
     const m = {};
-    sajat.forEach((r) => { m[r.id] = LN.nezetKezivel(forrasNezet(r.forras, { allapot, lapok }), r.fegyver_kezi); });
+    sajat.forEach((r) => { m[r.id] = LN.nezetKezivel(forrasNezet(r.forras, { allapot, lapok }), r.fegyver_kezi, r.plusz_tamadasok); });
     return m;
-  }, [iranyitott.join(), sajat.map((r) => JSON.stringify(r.fegyver_kezi || '')).join(), allapot, lapok]);
+  }, [iranyitott.join(), sajat.map((r) => JSON.stringify(r.fegyver_kezi || '') + JSON.stringify(r.plusz_tamadasok || '')).join(), allapot, lapok]);
   const kampany = allapot.kampany;
   const forrasok = kampany.aktiv_forrasok || [];
   const dobasNaplo = ({ r, mire, kockak, osszeallitas, ert, celertek, tipus, kezi }) => {

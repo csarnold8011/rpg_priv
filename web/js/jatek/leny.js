@@ -7,7 +7,7 @@
 import { karakterSzamol, sebzesSzoveg } from '../karakter/szamol.js';
 import { TULAJDONSAGOK } from '../karakter/tablak.js';
 import { alapId } from '../karakter/jutalmak.js';
-import { listaKezivel } from '../karakter/fegyver.js';
+import { listaKezivel, BEEPITETT_IDK } from '../karakter/fegyver.js';
 
 const szam = (x, alap = 0) => (x === '' || x === null || x === undefined || !Number.isFinite(Number(x)) ? alap : Number(x));
 const reszletekBol = (e) => {
@@ -134,7 +134,8 @@ export function statblokkNezet(statblokk, lapok, opciok = {}) {
     return {
       kulcs: a.kulcs || 'tamadas_' + i, nev_hu: a.nev_hu, nev_en: a.nev_en || '', tulajdonsag: t, fokusz: a.fokusz || null,
       tamadas: bonusz, sebzes, hatotav: a.hatotav || null, tavolsagi, atuto: !!a.atuto, megjegyzes: a.megjegyzes || '',
-      fegyver: a.fegyver || null, fegyvercsoport: a.fegyvercsoport || null, ketkezes: !!a.ketkezes, termeszetes: !a.fegyver
+      fegyver: a.fegyver || null, fegyvercsoport: a.fegyvercsoport || null, ketkezes: !!a.ketkezes, termeszetes: !a.fegyver,
+      beepitett: BEEPITETT_IDK.includes(a.fegyver)
     };
   });
 
@@ -250,9 +251,12 @@ export function lenyNezet(forras, lapok, opciok = {}) {
 }
 
 // A csata résztvevőjének kézi fegyvermódosításai (a DM adja, csak arra a csatára): a nézet támadásai felülírva.
-export function nezetKezivel(nz, kezik) {
-  if (!nz || !kezik || !Object.keys(kezik).length) return nz;
-  return { ...nz, tamadasok: listaKezivel(nz.tamadasok, kezik, 'kulcs') };
+// plusz: a DM által erre a csatára felvett támadások (például ököl egy szörnynek), kész nézet-alakban.
+export function nezetKezivel(nz, kezik, plusz) {
+  const p = (plusz || []).filter((t) => t && t.kulcs && !(nz && nz.tamadasok.some((x) => x.kulcs === t.kulcs)));
+  if (!nz || ((!kezik || !Object.keys(kezik).length) && !p.length)) return nz;
+  const tamadasok = nz.tamadasok.concat(p.map((t) => ({ ...t, csatara: true })));
+  return { ...nz, tamadasok: listaKezivel(tamadasok, kezik, 'kulcs') };
 }
 
 // Rövid kivonat a listákhoz (Bestiárium kártya fejléce).

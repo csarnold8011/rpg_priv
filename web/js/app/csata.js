@@ -18,6 +18,7 @@ import { Kapcsolo } from './varazslo_lepesek.js';
 import { fokuszNevLapbol } from './proba.js';
 import { XpKiosztas } from './xpkiosztas.js';
 import { FegyverKeziAblak } from './fegyverkezi.js';
+import { BEEPITETT_IDK, vanBeepitett, nezetBeepitett } from '../karakter/fegyver.js';
 import { atallit } from '../karakter/adat.js';
 import * as C from '../jatek/csata.js';
 import * as O from '../jatek/osszecsapas.js';
@@ -258,10 +259,10 @@ export function CsataOldal({ kampanyId, id, Oldalfej }) {
     cs.resztvevok.forEach((r) => {
       const k = pkKulcs(r.forras);
       if (!(k in forras)) forras[k] = forrasNezet(r.forras, { allapot, lapok, pk });
-      m[r.id] = LN.nezetKezivel(forras[k], r.fegyver_kezi);
+      m[r.id] = LN.nezetKezivel(forras[k], r.fegyver_kezi, r.plusz_tamadasok);
     });
     return m;
-  }, [cs && cs.resztvevok.map((r) => pkKulcs(r.forras) + JSON.stringify(r.fegyver_kezi || '')).join(), allapot, lapok, pk]);
+  }, [cs && cs.resztvevok.map((r) => pkKulcs(r.forras) + JSON.stringify(r.fegyver_kezi || '') + JSON.stringify(r.plusz_tamadasok || '')).join(), allapot, lapok, pk]);
 
   // a játékos karakterek Egészsége és Mágiapontja a karakterlapról, és mindenki csataértékei a nézetből
   // (a háttér ezekből számolja a játékosok lépéseit)
@@ -590,14 +591,19 @@ function ResztvevoPanel({ cs, r, nz, lep, vegrehajt, setAblak, lapok, dobasNaplo
         </div>
       </div>` : null}
 
-      ${nz && nz.tamadasok.length ? html`<details className="lenyilo">
+      ${nz ? html`<details className="lenyilo">
         <summary>Fegyverek és támadások módosítása</summary>
         <div className="verem">
           <p className="sugo kicsi" style=${{ margin: 0 }}>Csak erre a csatára szól.${r.forras.tipus === 'karakter' ? ' Tartósan a karakterlapon, a Fegyvereknél módosíthatod.' : ''}</p>
           <ul className="sorlista">${nz.tamadasok.map((t) => html`<li key=${t.kulcs} className="sorlista__sor">
             <span>${t.nev_hu} ${t.tamadas === null ? '' : elojel(t.tamadas)} <span className="halvany kicsi">${t.sebzes || '?'}${t.atuto ? ', átütő' : ''}${(r.fegyver_kezi || {})[t.kulcs] ? ' · módosítva' : ''}</span></span>
-            <span className="sorlista__muvelet"><${K.Button} size="sm" variant="quiet" onClick=${() => setFegyverSzerk((r.fegyver_kezi || {})[t.kulcs] ? t : { ...t, eredeti: null })}>Módosítás<//></span>
+            <span className="sorlista__muvelet"><${K.Button} size="sm" variant="quiet" onClick=${() => setFegyverSzerk((r.fegyver_kezi || {})[t.kulcs] ? t : { ...t, eredeti: null })}>Módosítás<//>
+              ${t.csatara ? html`<${K.Button} size="sm" variant="quiet" onClick=${() => lep(`${r.nev}: ${t.nev_hu} elvéve (DM)`, (x) => C.tamadasCsatara(x, r.id, null, t.kulcs))}>Elvétel<//>` : null}</span>
           </li>`)}</ul>
+          ${BEEPITETT_IDK.some((id) => !vanBeepitett(id, nz.tamadasok)) ? html`<div className="gombsor gombsor--szoros">
+            ${BEEPITETT_IDK.filter((id) => !vanBeepitett(id, nz.tamadasok)).map((id) => { const t = nezetBeepitett(id, nz); return html`<${K.Button} key=${id} size="sm" variant="secondary"
+              onClick=${() => lep(`${r.nev}: ${t.nev_hu} erre a csatára (DM)`, (x) => C.tamadasCsatara(x, r.id, t))}>+ ${t.nev_hu} (${elojel(t.tamadas)}, ${t.sebzes})<//>`; })}
+          </div>` : null}
         </div>
       </details>` : null}
       ${fegyverSzerk ? html`<${FegyverKeziAblak} fegyver=${fegyverSzerk} kezi=${(r.fegyver_kezi || {})[fegyverSzerk.kulcs] || null}

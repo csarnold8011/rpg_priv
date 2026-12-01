@@ -77,6 +77,12 @@ ellenoriz(C.sebzesNyers({ kocka: 1, plusz: 3, oldal: 3 }, [2], [5]) === 10 && C.
   ellenoriz(JSON.stringify(x.resztvevok[0].fegyver_kezi) === '{"tamadas_0":{"tamadas":5,"sebzes":"2d6+4","atuto":true}}', 'csatára szóló fegyvermódosítás a résztvevőn (csak az ismert mezők)', x.resztvevok[0]);
   C.fegyverKeziBeallitas(x, 'r1', 'tamadas_0', null);
   ellenoriz(x.resztvevok[0].fegyver_kezi === undefined, 'a fegyvermódosítás visszaállítása');
+  C.tamadasCsatara(x, 'r1', { kulcs: 'fgy_fist', nev_hu: 'Ököl', tamadas: '3', sebzes: '1d3+2', beepitett: true, idegen: 1 });
+  C.fegyverKeziBeallitas(x, 'r1', 'fgy_fist', { sebzes: '1d6+2' });
+  ellenoriz(x.resztvevok[0].plusz_tamadasok.length === 1 && x.resztvevok[0].plusz_tamadasok[0].tamadas === 3 && x.resztvevok[0].plusz_tamadasok[0].idegen === undefined,
+    'támadás felvétele erre a csatára', x.resztvevok[0]);
+  C.tamadasCsatara(x, 'r1', null, 'fgy_fist');
+  ellenoriz(x.resztvevok[0].plusz_tamadasok === undefined && x.resztvevok[0].fegyver_kezi === undefined, 'az elvétel a kézi módosítását is viszi');
 }
 ellenoriz(C.sebzesSzamol({ osszeg: 13, pancelertek: 4 }).vegso === 9, 'Páncélérték levonása (AK példa: 10 + 3 − 4 = 9)');
 ellenoriz(C.sebzesSzamol({ osszeg: 3, pancelertek: 5 }).vegso === 0, 'a sebzés nem negatív');

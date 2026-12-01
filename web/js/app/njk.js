@@ -11,6 +11,7 @@ import { KarakterKep, KepFeltolto } from './kepek.js';
 import { ProbaLap } from './proba.js';
 import * as LN from '../jatek/leny.js';
 import * as N from '../jatek/njk.js';
+import { BEEPITETT_IDK, vanBeepitett, statblokkBeepitett } from '../karakter/fegyver.js';
 import * as SZ from '../kampany/szereplo.js';
 import { usePrep } from './epito.js';
 import {
@@ -644,7 +645,11 @@ function TamadasSzerk({ sb, setSb, lapok, fokuszNev }) {
       </div>
     </li>`)}</ul>
     <div className="gombsor"><${K.Button} size="sm" onClick=${() => setSb((s) => { s.tamadasok = (s.tamadasok || []).concat([N.ujTamadas()]); return s; })}
-      icon=${html`<${Ikon} nev="plusz" meret=${20}/>`}>Támadás<//></div>
+      icon=${html`<${Ikon} nev="plusz" meret=${20}/>`}>Támadás<//>
+      ${BEEPITETT_IDK.filter((id) => !vanBeepitett(id, tamadasok)).map((id) => html`<${K.Button} key=${id} size="sm" variant="secondary"
+        onClick=${() => setSb((s) => { s.tamadasok = (s.tamadasok || []).concat([statblokkBeepitett(id, s)]); return s; })}
+        icon=${html`<${Ikon} nev="plusz" meret=${20}/>`}>${id === 'fgy_fist' ? 'Ököl' : 'Rögtönzött fegyver'}<//>`)}</div>
+    <p className="sugo kicsi" style=${{ margin: 0 }}>Az ököl és a rögtönzött fegyver a könyv szerint jön: Pontosság (Verekedés), 1d3 vagy 1d6−1 + Erő (Fegyvertelen harcmodorral az ököl 1d6). Utána bármelyik értéke átírható.</p>
   </div>`;
 }
 

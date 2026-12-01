@@ -37,7 +37,7 @@ node tools/teszt/proba.mjs         # a próbák szabályainak tesztje (30 ellen�
 node tools/teszt/mutatvany.mjs     # a mutatványkezelő tesztje (34; FAGE_SZABALYOK=<lapok.json> esetén a valódi szabályadattal 38)
 node tools/teszt/naplo.mjs         # a dobásnapló sorainak és szűrésének tesztje (52)
 node tools/teszt/probakeres.mjs    # a DM próbakérés tesztje (54)
-node tools/teszt/csata.mjs         # a csatamotor tesztje (65)
+node tools/teszt/csata.mjs         # a csatamotor tesztje (67)
 node tools/teszt/csatamuvelet.mjs  # a csatalépések, varázslatok, a játékos szűrt csatája és a lezárás tesztje (65; valódi szabályadattal 68)
 node tools/teszt/kampany.mjs       # a Kampányépítő tiszta függvényei: öröklés, fa, kapcsolatok, kampánykeret, dobótábla-generátor, kalandok, jelenetek, helyszínek, boltok, szereplők, jutalmak (248)
 node tools/teszt/alkalom.mjs       # az élő munkamenet és a kalandnapló tiszta függvényei (55)

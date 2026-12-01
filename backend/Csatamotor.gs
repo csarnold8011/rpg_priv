@@ -426,7 +426,8 @@ const _m_csata = (function () {
 // Éberség); a `fogy` hatás (cel: 'proba') a következő próbánál elfogy.
 //     cselekves: { fo, mellek, plusz, lista }, gyogyithato,
 //     magiapont: null | szám, ertekek: { vedekezes, pancelertek, atuto_ellen, magiapont_max, akaratero },
-//     fegyver_kezi?: { [támadás kulcsa]: { nev_hu?, tamadas?, sebzes?, hatotav?, tavolsagi?, ketkezes?, atuto?, megjegyzes? } } }
+//     fegyver_kezi?: { [támadás kulcsa]: { nev_hu?, tamadas?, sebzes?, hatotav?, tavolsagi?, ketkezes?, atuto?, megjegyzes? } },
+//     plusz_tamadasok?: [a DM által erre a csatára felvett támadás, a lény nézetének támadás-alakjában] }
 // A `fegyver_kezi` a DM csatára szóló fegyvermódosítása (a karakter tartós módosítása a karakterlapon él).
 // Az `ertekek` a lény nézetének csatához kellő része (a DM és a játékos felülete írja); ebből dolgozik a háttér
 // a játékos lépéseinél (csatamuvelet.js), mert ott nincs lény-nézet.
@@ -1078,6 +1079,30 @@ function fegyverKeziBeallitas(cs, id, kulcs, ertekek) {
   return cs;
 }
 
+// A DM erre a csatára új támadást ad egy résztvevőnek (például öklöt egy szörnynek), kész nézet-alakban;
+// t null: a `kulcs` támadás törlése (a hozzá tartozó kézi módosítással együtt).
+const PLUSZ_TAMADAS_MEZOK = ['kulcs', 'nev_hu', 'nev_en', 'tulajdonsag', 'fokusz', 'tamadas', 'sebzes', 'hatotav', 'tavolsagi', 'ketkezes', 'atuto', 'megjegyzes', 'fegyver', 'fegyvercsoport', 'termeszetes', 'beepitett'];
+function tamadasCsatara(cs, id, t, kulcs) {
+  const r = resztvevo(cs, id);
+  if (!r) return cs;
+  const k = String((t && t.kulcs) || kulcs || '');
+  if (!k) return cs;
+  const lista = (r.plusz_tamadasok || []).filter((x) => x.kulcs !== k);
+  if (t) {
+    const uj = {};
+    PLUSZ_TAMADAS_MEZOK.forEach((m) => { if (t[m] !== undefined) uj[m] = t[m]; });
+    uj.kulcs = k;
+    uj.tamadas = szam(uj.tamadas);
+    lista.push(uj);
+  } else if (r.fegyver_kezi && r.fegyver_kezi[k]) {
+    const fk = { ...r.fegyver_kezi };
+    delete fk[k];
+    if (Object.keys(fk).length) r.fegyver_kezi = fk; else delete r.fegyver_kezi;
+  }
+  if (lista.length) r.plusz_tamadasok = lista; else delete r.plusz_tamadasok;
+  return cs;
+}
+
 // Mágiapont beállítása (0 és a maximum között).
 function magiapontBeallitas(cs, id, ertek) {
   const r = resztvevo(cs, id);
@@ -1128,7 +1153,7 @@ function kovetkezoNev(cs) {
   return r ? (proba.kor > cs.kor ? `${r.nev} (új kör)` : r.nev) : '';
 }
 
-return { MAX_NAPLO, MAX_VISSZAVONAS, KEZDEMENYEZES_FOKUSZ, GYOGYITAS_FOKUSZ, GYOGYITAS_CELERTEK, ujKulcs, ALLAPOT_NEV, FELTETELEK, CSELEKVESEK, cselekvesAdat, mutatvanyHatasok, sebzesKifejezes, sebzesNyers, sebzesSzamol, csataOsszecsapasbol, resztvevo, lepes, visszavonhato, utolsoLepes, visszavon, kezdemenyezesHianyzik, kezdemenyezesBeallitas, sorrendSzamol, athelyezes, csataKezdes, kovetkezo, sorrendElere, cselekvesEngedett, cselekvesRogzites, cselekvesFeloldas, cselekvesSzoveg, hatasHozzaadas, probaBonuszok, probaBonuszFogyasztas, vanFeltetel, hatasOsszeg, vedekezes, tamadasModositok, tamadasUtan, egeszsegBeallitas, sebzesAlkalmazas, gyogyitas, allapotBeallitas, fontosBeallitas, feltetelHozzaadas, feltetelTorles, belepes, resztvevoHozzaadas, resztvevoTorles, oldalValtas, karakterekFrissitese, ertekekBeallitas, fegyverKeziBeallitas, magiapontBeallitas, karakterValtozasok, csataOsszegzes, kovetkezoNev };
+return { MAX_NAPLO, MAX_VISSZAVONAS, KEZDEMENYEZES_FOKUSZ, GYOGYITAS_FOKUSZ, GYOGYITAS_CELERTEK, ujKulcs, ALLAPOT_NEV, FELTETELEK, CSELEKVESEK, cselekvesAdat, mutatvanyHatasok, sebzesKifejezes, sebzesNyers, sebzesSzamol, csataOsszecsapasbol, resztvevo, lepes, visszavonhato, utolsoLepes, visszavon, kezdemenyezesHianyzik, kezdemenyezesBeallitas, sorrendSzamol, athelyezes, csataKezdes, kovetkezo, sorrendElere, cselekvesEngedett, cselekvesRogzites, cselekvesFeloldas, cselekvesSzoveg, hatasHozzaadas, probaBonuszok, probaBonuszFogyasztas, vanFeltetel, hatasOsszeg, vedekezes, tamadasModositok, tamadasUtan, egeszsegBeallitas, sebzesAlkalmazas, gyogyitas, allapotBeallitas, fontosBeallitas, feltetelHozzaadas, feltetelTorles, belepes, resztvevoHozzaadas, resztvevoTorles, oldalValtas, karakterekFrissitese, ertekekBeallitas, fegyverKeziBeallitas, tamadasCsatara, magiapontBeallitas, karakterValtozasok, csataOsszegzes, kovetkezoNev };
 })();
 
 // ----- web/js/jatek/csatamuvelet.js -----
