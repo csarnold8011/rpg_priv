@@ -4,7 +4,7 @@
 // a böngészőben kivágott, átméretezett kép másolata (share.image.add, a Drive „Kiosztások” mappájába); a teljes kép soha
 // nem jut el a játékoshoz. A játékos a kampánynézet Anyagok fülén látja (JatekosAnyagok), a megmutatott anyag felugrik
 // (MegmutatasFigyelo), a DM laptopján pedig kivetítő mód nyílik (Kivetito).
-import { html, K, useApp, useState, useEffect, useRef, useMemo, Ikon, Parbeszed, Uzenet, Valaszto, Jelolo, Megerosites, idopont, tarOlvas, tarIr, gyorsKulcs } from './kozos.js';
+import { html, K, useApp, useState, useEffect, useRef, useMemo, useLekeres, Ikon, Parbeszed, Uzenet, Valaszto, Jelolo, Megerosites, idopont, tarOlvas, tarIr, gyorsKulcs } from './kozos.js';
 import { useKep, kepBetoltes, kepElore } from './kepek.js';
 import * as A from '../kampany/anyag.js';
 import * as E from '../kampany/elem.js';
@@ -446,8 +446,43 @@ export function KiosztasParbeszed({ vazlat, forras, alanyJavaslat, kampanyId: ke
 
 // ---------------- Előkészítés az elemen (Kampányépítő) ----------------
 
+// Az elem anyagainak kiosztott példányai a kampányokban (kampányelemnél csak abban, máskor a futó kampányokban).
+// Az anyag azonosítója öröklésnél is ugyanaz, így a sablon- és világelemnél a kampánymásolatokból kiosztottak is látszanak.
+function useKiosztottPeldanyok(elem, cel) {
+  const { api } = useApp();
+  const kampanyId = cel && cel.szint === 'kampany' ? cel.kampany_id : '';
+  return useLekeres(async () => {
+    const kampanyok = kampanyId ? [{ id: kampanyId }]
+      : ((await api.hivas('campaigns.list', {})).kampanyok || []).filter((k) => k.allapot !== 'archivált' && k.allapot !== 'lezárva');
+    const allapotok = await Promise.all(kampanyok.map((k) => api.hivas('state.get', { kampany_id: k.id }).catch(() => null)));
+    return allapotok.filter(Boolean).flatMap((v) => (v.megosztasok || [])
+      .filter((m) => m.tipus === 'anyag' && m.adat && m.adat.forras && m.adat.forras.anyag)
+      .map((m) => ({ ...m, kampany_nev: (v.kampany && v.kampany.nev) || '' })));
+  }, [elem.id, kampanyId]);
+}
+
+// Anyagonként és kampányonként a legutóbbi példány: aktív, ha van, különben a legutóbbi visszavont.
+function peldanyokKampanyonkent(peldanyok, anyagId) {
+  const m = new Map();
+  (peldanyok || []).filter((x) => x.adat.forras.anyag === anyagId).forEach((x) => {
+    const elozo = m.get(x.kampany_id);
+    if (!elozo || A.visszavontE(elozo) || !A.visszavontE(x)) m.set(x.kampany_id, x);
+  });
+  return [...m.values()];
+}
+
 export function AnyagokPanel({ elem, ix, valt, cel }) {
-  const { uzen } = useApp();
+  const { uzen, api } = useApp();
+  const kiosztasok = useKiosztottPeldanyok(elem, cel);
+  const [fut, setFut] = useState(false);
+  const allapotValt = async (m, uj) => {
+    setFut(true);
+    try {
+      await api.hivas('share.update', { id: m.id, allapot: uj });
+      uzen(uj === 'aktiv' ? 'Az anyag újra látható.' : 'Visszavonva: a játékosok nézetéből eltűnt.');
+      await kiosztasok.ujra();
+    } catch (e) { uzen(e.message || String(e), 'danger'); } finally { setFut(false); }
+  };
   const [szerk, setSzerk] = useState(null); // { vazlat, uj }
   const [kioszt, setKioszt] = useState(null);
   const [kivetit, setKivetit] = useState(null);
@@ -470,16 +505,31 @@ export function AnyagokPanel({ elem, ix, valt, cel }) {
       icon=${html`<${Ikon} nev="plusz" meret=${18}/>`}>Anyag<//>`}>
     ${lista.length ? html`<ul className="sorlista">${lista.map((a) => {
       const hibak = A.anyagHibak(a);
-      return html`<li key=${a.id} className="sorlista__sor">
-        <div className="anyagsor">
-          <span className="sorlista__nev">${A.anyagCim(a)}</span>
-          <span className="cimkek"><${K.Badge}>${A.FAJTAK[a.fajta].nev}<//>${a.alany ? html`<span className="halvany kicsi">alany: ${a.alany.ismert_nev}</span>` : null}
-            ${hibak.length ? html`<${K.Badge} tone="warning">hiányos<//>` : null}</span>
+      const peldanyok = peldanyokKampanyonkent(kiosztasok.adat, a.id);
+      const aktiv = peldanyok.filter((m) => !A.visszavontE(m));
+      const tobbKampany = !(cel && cel.szint === 'kampany');
+      return html`<li key=${a.id} className="sorlista__sor sorlista__sor--fuggoleges">
+        <div className="sorlista__sor sorlista__sor--belso">
+          <div className="anyagsor">
+            <span className="sorlista__nev">${A.anyagCim(a)}</span>
+            <span className="cimkek"><${K.Badge}>${A.FAJTAK[a.fajta].nev}<//>${a.alany ? html`<span className="halvany kicsi">alany: ${a.alany.ismert_nev}</span>` : null}
+              ${hibak.length ? html`<${K.Badge} tone="warning">hiányos<//>` : null}
+              ${aktiv.length ? html`<${K.Badge} tone="success">kiosztva<//>` : peldanyok.length ? html`<${K.Badge} tone="warning">visszavonva<//>` : null}</span>
+          </div>
+          <div className="sorlista__muvelet">
+            <${K.Button} size="sm" variant="quiet" onClick=${() => setSzerk({ vazlat: a, uj: false })}>Szerkesztés<//>
+            <${K.Button} size="sm" disabled=${hibak.length > 0} onClick=${() => setKioszt(a)}>${peldanyok.length ? 'Újra kiosztom' : 'Kiosztom'}<//>
+          </div>
         </div>
-        <div className="sorlista__muvelet">
-          <${K.Button} size="sm" variant="quiet" onClick=${() => setSzerk({ vazlat: a, uj: false })}>Szerkesztés<//>
-          <${K.Button} size="sm" disabled=${hibak.length > 0} onClick=${() => setKioszt(a)}>Kiosztom<//>
-        </div>
+        ${peldanyok.map((m) => {
+          const vissza = A.visszavontE(m);
+          return html`<div key=${m.id} className="anyag-peldany">
+            <span className="halvany kicsi">${vissza ? 'Visszavonva' : 'Kiosztva'}${tobbKampany && m.kampany_nev ? ' · ' + m.kampany_nev : ''} · ${idopont(m.idopont)}</span>
+            ${vissza
+              ? html`<${K.Button} size="sm" variant="quiet" disabled=${fut} onClick=${() => allapotValt(m, 'aktiv')}>Visszaállítás<//>`
+              : html`<${K.Button} size="sm" variant="quiet" disabled=${fut} onClick=${() => allapotValt(m, 'visszavont')}>Visszavonás<//>`}
+          </div>`;
+        })}
       </li>`;
     })}</ul>` : html`<p className="halvany kicsi">Levél, nyom, kép vagy képrészlet, amit játék közben a játékosoknak adhatsz. Előre senki sem látja.</p>`}
     ${szerk ? html`<${Parbeszed} cim=${szerk.uj ? 'Új kiosztható anyag' : 'Anyag szerkesztése'} onBezar=${() => setSzerk(null)} lab=${html`
@@ -492,7 +542,7 @@ export function AnyagokPanel({ elem, ix, valt, cel }) {
       onMegse=${() => setTorol(null)} onIgen=${() => { allit(lista.filter((x) => x.id !== torol.id)); setTorol(null); uzen('Az anyag törölve.'); }}/>` : null}
     ${kioszt ? html`<${KiosztasDm} vazlat=${kioszt} forras=${forras(kioszt)} alanyJavaslat=${alanyJavaslat(kioszt)}
       kampanyId=${cel && cel.szint === 'kampany' ? cel.kampany_id : ''} onBezar=${() => setKioszt(null)}
-      onKesz=${(m, mutat) => { setKioszt(null); if (mutat) setKivetit(m); }}/>` : null}
+      onKesz=${(m, mutat) => { setKioszt(null); kiosztasok.ujra(); if (mutat) setKivetit(m); }}/>` : null}
     ${kivetit ? html`<${Kivetito} a=${kivetit} onBezar=${() => setKivetit(null)}/>` : null}
   <//>`;
 }
