@@ -126,7 +126,7 @@ function anyagKuldese_(a, felh) {
 }
 
 // action: share.update (DM)
-// adat: { id, allapot?: 'aktiv' | 'visszavont', megmutat?: true, cim?, cimzettek?, alany_id?, adat? (alanynál: kategoria,
+// adat: { id, allapot?: 'aktiv' | 'visszavont' (NJK-megosztásnál csak ez), megmutat?: true, cim?, cimzettek?, alany_id?, adat? (alanynál: kategoria,
 // valodi, felfedve, osszekapcsolva, jegyzet) }
 function megosztasModositasa_(a, felh) {
   return zarolva_(function () {
@@ -162,6 +162,8 @@ function megosztasModositasa_(a, felh) {
         }
         m.alany_id = a.alany_id || '';
       }
+    } else if (m.tipus === 'njk') {
+      if (a.allapot === undefined) throw hiba_('hibas_adat', 'Az NJK megosztásának csak az állapota módosítható.');
     } else {
       throw hiba_('hibas_adat', 'Ez a régi megosztás nem módosítható.');
     }

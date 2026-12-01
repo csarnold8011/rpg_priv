@@ -553,6 +553,9 @@ export function KampanyAnyagokPanel({ allapot, frissit, felhasznaloNev }) {
         <div className="sorlista__muvelet sorlista__muvelet--tores">
           ${!visszavont ? html`<${K.Button} size="sm" disabled=${fut} onClick=${() => megmutat(m)}>Megmutatom<//>` : null}
           <${K.Button} size="sm" variant="quiet" onClick=${() => setKivetit(m)}>Kivetítés<//>
+          ${visszavont
+            ? html`<${K.Button} size="sm" variant="quiet" disabled=${fut} onClick=${() => muvelet({ id: m.id, allapot: 'aktiv' }, 'Az anyag újra látható.')}>Visszaállítás<//>`
+            : html`<${K.Button} size="sm" variant="quiet" disabled=${fut} onClick=${() => muvelet({ id: m.id, allapot: 'visszavont' }, 'Visszavonva: a játékosok nézetéből eltűnt.')}>Visszavonás<//>`}
         </div>
       </li>`;
     })}</ul>` : html`<p className="halvany kicsi">Még nincs kiosztott anyag. Az előkészítő elemek „Kiosztható anyagok” paneléről, vagy itt az „Új anyag” gombbal oszthatsz ki.</p>`}

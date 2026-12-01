@@ -162,7 +162,7 @@ function njkLathatosag_(felh, n, k, megosztasok) {
   if (n.fajta === 'koveto' && njkKovetoLathato_(felh, n, k)) return 'kovetonek';
   const sajat = k.karakterek.filter(function (c) { return c.jatekos_id === felh.u; }).map(function (c) { return c.id; });
   const megosztva = (megosztasok || []).some(function (m) {
-    if (m.tipus !== 'njk' || m.hivatkozas !== n.id) return false;
+    if (m.tipus !== 'njk' || m.hivatkozas !== n.id || m.allapot === 'visszavont') return false;
     const kampany = k.kampanyok.find(function (x) { return x.id === m.kampany_id; });
     if (!kampany || kampany.allapot === ARCHIVALT) return false;
     const szerep = kampanySzerep_(felh, kampany, k);
@@ -219,7 +219,7 @@ function kampanyNjkjai_(kampany, felh, k, megosztasok) {
       if (benne && igaz_(n.aktiv)) ki.push(njkNezet_(n, 'teljes'));
       return;
     }
-    if (!benne && !(megosztasok || []).some(function (m) { return m.tipus === 'njk' && m.hivatkozas === n.id && m.kampany_id === kampany.id; })) return;
+    if (!benne && !(megosztasok || []).some(function (m) { return m.tipus === 'njk' && m.hivatkozas === n.id && m.kampany_id === kampany.id && m.allapot !== 'visszavont'; })) return;
     const l = njkLathatosag_(felh, n, k, (megosztasok || []).filter(function (m) { return m.kampany_id === kampany.id; }));
     if (l) ki.push(njkNezet_(n, l));
   });

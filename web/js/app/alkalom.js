@@ -449,13 +449,28 @@ function JelenetKartya({ jelenet, prep, cel, allapot, adat, fut, aktualis, kovet
 
 // A jelenet (és helyszíne) kiosztható anyagai: kiosztás, megmutatás, kivetítés.
 function JelenetAnyagai({ elemek, ix, allapot }) {
-  const { api, uzen } = useApp();
+  const { api, uzen, sync } = useApp();
   const [kioszt, setKioszt] = useState(null);
   const [kivetit, setKivetit] = useState(null);
+  const [fut, setFut] = useState(false);
   const sorok = elemek.flatMap((el) => AN.anyagokNorm(E.megjelenitett(el, ix).anyagok).map((a) => ({ el, a })));
   if (!sorok.length) return null;
-  const kiosztott = (el, a) => (allapot.megosztasok || []).filter((m) => m.tipus === 'anyag' && !AN.visszavontE(m) && m.adat && m.adat.forras
-    && m.adat.forras.id === el.id && m.adat.forras.anyag === a.id).slice(-1)[0] || null;
+  const peldanyai = (el, a) => (allapot.megosztasok || []).filter((m) => m.tipus === 'anyag' && m.adat && m.adat.forras
+    && m.adat.forras.id === el.id && m.adat.forras.anyag === a.id);
+  const kiosztott = (el, a) => peldanyai(el, a).filter((m) => !AN.visszavontE(m)).slice(-1)[0] || null;
+  const visszavontPeldany = (el, a) => peldanyai(el, a).filter((m) => AN.visszavontE(m)).slice(-1)[0] || null;
+  // Visszavonás és visszaállítás helyben: a válasz azonnal a tárolt kampányállapotba kerül, a játékosokhoz a változásfigyelés viszi.
+  const allapotValt = async (m, uj, siker) => {
+    setFut(true);
+    try {
+      const v = await api.hivas('share.update', { id: m.id, allapot: uj });
+      const kampanyId = allapot.kampany.id;
+      sync.helyiModositas((st) => (st && st.kampany && st.kampany.id === kampanyId && st.megosztasok
+        ? { ...st, megosztasok: st.megosztasok.map((x) => (x.id === v.megosztas.id ? { ...x, ...v.megosztas } : x)) } : null));
+      sync.pull().catch(() => {});
+      uzen(siker);
+    } catch (e) { uzen((uj === 'aktiv' ? 'A visszaállítás' : 'A visszavonás') + ' nem sikerült: ' + e.message, 'danger'); } finally { setFut(false); }
+  };
   const forras = (el, a) => ({ tipus: el.tipus, id: el.id, nev: E.nev(el, ix), anyag: a.id });
   const alanyJavaslat = (el, a) => {
     const nev = E.nev(el, ix);
@@ -469,15 +484,18 @@ function JelenetAnyagai({ elemek, ix, allapot }) {
   return html`<${Szakasz} cim=${'Kiosztható anyagok (' + sorok.length + ')'}>
     <ul className="sorlista">${sorok.map(({ el, a }) => {
       const m = kiosztott(el, a);
+      const vm = m ? null : visszavontPeldany(el, a);
       const hibak = AN.anyagHibak(a);
       return html`<li key=${el.id + a.id} className="sorlista__sor">
         <div><span className="sorlista__nev">${AN.anyagCim(a)}</span>
           <div className="cimkek"><${K.Badge}>${AN.FAJTAK[a.fajta].nev}<//>${el.tipus !== 'jelenet' ? html`<span className="halvany kicsi">${E.nev(el, ix)}</span>` : null}
-            ${m ? html`<${K.Badge} tone="success">kiosztva<//>` : null}</div></div>
-        <div className="sorlista__muvelet">
+            ${m ? html`<${K.Badge} tone="success">kiosztva<//>` : vm ? html`<${K.Badge} tone="warning">visszavonva<//>` : null}</div></div>
+        <div className="sorlista__muvelet sorlista__muvelet--tores">
           ${m ? html`<${K.Button} size="sm" variant="secondary" onClick=${() => megmutat(m)}>Megmutatom<//>
-            <${K.Button} size="sm" variant="quiet" onClick=${() => setKivetit(m)}>Kivetítés<//>`
-            : html`<${K.Button} size="sm" variant="primary" disabled=${hibak.length > 0} onClick=${() => setKioszt({ el, a })}>Kiosztom<//>`}
+            <${K.Button} size="sm" variant="quiet" onClick=${() => setKivetit(m)}>Kivetítés<//>
+            <${K.Button} size="sm" variant="quiet" disabled=${fut} onClick=${() => allapotValt(m, 'visszavont', 'Visszavonva: a játékosok nézetéből eltűnt.')}>Visszavonás<//>`
+            : html`${vm ? html`<${K.Button} size="sm" variant="quiet" disabled=${fut} onClick=${() => allapotValt(vm, 'aktiv', 'Az anyag újra látható.')}>Visszaállítás<//>` : null}
+              <${K.Button} size="sm" variant="primary" disabled=${hibak.length > 0} onClick=${() => setKioszt({ el, a })}>${vm ? 'Újra kiosztom' : 'Kiosztom'}<//>`}
         </div>
       </li>`;
     })}</ul>

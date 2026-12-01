@@ -872,7 +872,10 @@ export function KampanyNjkPanel({ allapot, naploz, dm, frissit }) {
   const njkk = (allapot.njkk || []).slice().sort((a, b) => String(a.nev).localeCompare(String(b.nev), 'hu'));
   const bent = new Set(njkk.map((n) => n.id));
   const szabad = (tar.adat || []).filter((n) => !bent.has(n.id) && n.aktiv !== false);
-  const megosztva = (id) => (allapot.megosztasok || []).some((m) => m.tipus === 'njk' && m.hivatkozas === id);
+  // Az NJK megosztásai ebben a kampányban (a legújabb a végén); a visszavont sor újra aktiválható.
+  const njkMegosztasai = (id) => (allapot.megosztasok || []).filter((m) => m.tipus === 'njk' && m.hivatkozas === id);
+  const aktivMegosztasai = (id) => njkMegosztasai(id).filter((m) => m.allapot !== 'visszavont');
+  const megosztva = (id) => aktivMegosztasai(id).length > 0;
   const karakterNev = (kid) => { const c = (allapot.karakterek || []).find((x) => x.id === kid) || dm.karakterek.find((x) => x.id === kid); return c ? c.nev : ''; };
   const kampanyObj = kampanyProbahoz(kampany);
 
@@ -887,9 +890,15 @@ export function KampanyNjkPanel({ allapot, naploz, dm, frissit }) {
     await frissit();
   }, n.nev + ' kikerült a kampányból (az NJK-tárban megmarad).');
   const megoszt = (n) => indit(async () => {
-    await api.hivas('share.send', { kampany_id: kampany.id, cimzett: 'mindenki', tipus: 'njk', cim: n.nev, hivatkozas: n.id });
+    const regi = njkMegosztasai(n.id).slice(-1)[0];
+    if (regi) await api.hivas('share.update', { id: regi.id, allapot: 'aktiv' });
+    else await api.hivas('share.send', { kampany_id: kampany.id, cimzett: 'mindenki', tipus: 'njk', cim: n.nev, hivatkozas: n.id });
     await frissit();
   }, `${n.nev}: a játékosok látják a nevét, képét és nyilvános leírását.`);
+  const megosztasVissza = (n) => indit(async () => {
+    for (const m of aktivMegosztasai(n.id)) await api.hivas('share.update', { id: m.id, allapot: 'visszavont' });
+    await frissit();
+  }, `${n.nev}: a megosztás visszavonva, a játékosok nézetéből eltűnt${n.fajta === 'koveto' ? ' (a követő gazdája továbbra is látja)' : ''}.`);
 
   return html`<${K.Panel} title="NJK-k" actions=${html`<${K.Button} size="sm" variant="secondary" onClick=${() => setUj(true)}
       icon=${html`<${Ikon} nev="plusz" meret=${20}/>`}>Új NJK<//>`}>
@@ -907,7 +916,9 @@ export function KampanyNjkPanel({ allapot, naploz, dm, frissit }) {
         <div className="gombsor gombsor--szoros njk-sor__gombok">
           <${K.Button} size="sm" disabled=${!nz} onClick=${() => setProba({ n, nz })}>Próba<//>
           <${K.Button} size="sm" variant="quiet" disabled=${!nz} onClick=${() => setKartya(n)}>Statblokk<//>
-          ${megosztva(n.id) ? null : html`<${K.Button} size="sm" variant="quiet" disabled=${fut} onClick=${() => megoszt(n)}>Megosztás<//>`}
+          ${megosztva(n.id)
+            ? html`<${K.Button} size="sm" variant="quiet" disabled=${fut} onClick=${() => megosztasVissza(n)}>Megosztás visszavonása<//>`
+            : html`<${K.Button} size="sm" variant="quiet" disabled=${fut} onClick=${() => megoszt(n)}>Megosztás<//>`}
           <${K.Button} size="sm" variant="quiet" disabled=${fut} onClick=${() => kivesz(n)}>Kivétel<//>
         </div>
       </li>`;

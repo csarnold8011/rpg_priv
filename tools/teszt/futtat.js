@@ -475,7 +475,12 @@ let allNjk = hivas('state.get', { kampany_id: kampany.id }, dm2);
 ellenoriz(allNjk.njkk.some(n => n.id === grim.id && n.adat.szerep.titkok), 'a kampány állapotában a DM látja az NJK-t a titkokkal');
 ellenoriz(!hivas('state.get', { kampany_id: kampany.id }, annaT).njkk.some(n => n.id === grim.id), 'meg nem osztott NJK-t a mesterjátékos sem lát');
 ellenoriz(hivas('npc.get', { id: grim.id }, bencT3).hiba === 'nincs_jogosultsag', 'meg nem osztott NJK nem kérhető le játékosként');
-hivas('share.send', { kampany_id: kampany.id, cimzett: 'mindenki', tipus: 'njk', cim: 'Grimbold', hivatkozas: grim.id }, dm2);
+const grimMeg = hivas('share.send', { kampany_id: kampany.id, cimzett: 'mindenki', tipus: 'njk', cim: 'Grimbold', hivatkozas: grim.id }, dm2).megosztas;
+ellenoriz(hivas('share.update', { id: grimMeg.id, allapot: 'visszavont' }, dm2).megosztas.allapot === 'visszavont', 'az NJK megosztása visszavonható');
+ellenoriz(!hivas('state.get', { kampany_id: kampany.id }, bencT3).njkk.some(n => n.id === grim.id), 'visszavont NJK-megosztás után a játékos nem látja');
+ellenoriz(hivas('npc.get', { id: grim.id }, bencT3).hiba === 'nincs_jogosultsag', 'visszavont NJK nem kérhető le játékosként');
+ellenoriz(hivas('share.update', { id: grimMeg.id, cim: 'más' }, dm2).hiba === 'hibas_adat', 'az NJK megosztásának csak az állapota módosítható');
+ellenoriz(hivas('share.update', { id: grimMeg.id, allapot: 'aktiv' }, dm2).megosztas.allapot === 'aktiv', 'az NJK megosztása visszaállítható');
 let bNjk = hivas('state.get', { kampany_id: kampany.id }, bencT3).njkk.find(n => n.id === grim.id);
 ellenoriz(bNjk && bNjk.lathatosag === 'nyilvanos' && bNjk.adat.szerep.nyilvanos === 'Morcos öreg őr.' && !bNjk.adat.statblokk && !bNjk.adat.szerep.titkok && bNjk.fenyegetes === undefined,
   'megosztás után a játékos a nevet és a nyilvános leírást látja, a statblokkot és a titkot nem', bNjk);
