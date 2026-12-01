@@ -17,6 +17,7 @@ import { HozzaadasPanel, StatblokkAblak } from './osszecsapas.js';
 import { Kapcsolo } from './varazslo_lepesek.js';
 import { fokuszNevLapbol } from './proba.js';
 import { XpKiosztas } from './xpkiosztas.js';
+import { FegyverKeziAblak } from './fegyverkezi.js';
 import { atallit } from '../karakter/adat.js';
 import * as C from '../jatek/csata.js';
 import * as O from '../jatek/osszecsapas.js';
@@ -257,10 +258,10 @@ export function CsataOldal({ kampanyId, id, Oldalfej }) {
     cs.resztvevok.forEach((r) => {
       const k = pkKulcs(r.forras);
       if (!(k in forras)) forras[k] = forrasNezet(r.forras, { allapot, lapok, pk });
-      m[r.id] = forras[k];
+      m[r.id] = LN.nezetKezivel(forras[k], r.fegyver_kezi);
     });
     return m;
-  }, [cs && cs.resztvevok.map((r) => pkKulcs(r.forras)).join(), allapot, lapok, pk]);
+  }, [cs && cs.resztvevok.map((r) => pkKulcs(r.forras) + JSON.stringify(r.fegyver_kezi || '')).join(), allapot, lapok, pk]);
 
   // a játékos karakterek Egészsége és Mágiapontja a karakterlapról, és mindenki csataértékei a nézetből
   // (a háttér ezekből számolja a játékosok lépéseit)
@@ -544,6 +545,7 @@ function CsataNaploPanel({ cs }) {
 
 function ResztvevoPanel({ cs, r, nz, lep, vegrehajt, setAblak, lapok, dobasNaplo }) {
   const [szam, setSzam] = useState('');
+  const [fegyverSzerk, setFegyverSzerk] = useState(null);
   const [feltetel, setFeltetel] = useState('fekszik');
   const [egyedi, setEgyedi] = useState('');
   const [korok, setKorok] = useState('');
@@ -587,6 +589,20 @@ function ResztvevoPanel({ cs, r, nz, lep, vegrehajt, setAblak, lapok, dobasNaplo
             onClick=${() => setAblak({ tipus: 'varazslat', varazslo: r.id })}>Varázslat<//>` : null}
         </div>
       </div>` : null}
+
+      ${nz && nz.tamadasok.length ? html`<details className="lenyilo">
+        <summary>Fegyverek és támadások módosítása</summary>
+        <div className="verem">
+          <p className="sugo kicsi" style=${{ margin: 0 }}>Csak erre a csatára szól.${r.forras.tipus === 'karakter' ? ' Tartósan a karakterlapon, a Fegyvereknél módosíthatod.' : ''}</p>
+          <ul className="sorlista">${nz.tamadasok.map((t) => html`<li key=${t.kulcs} className="sorlista__sor">
+            <span>${t.nev_hu} ${t.tamadas === null ? '' : elojel(t.tamadas)} <span className="halvany kicsi">${t.sebzes || '?'}${t.atuto ? ', átütő' : ''}${(r.fegyver_kezi || {})[t.kulcs] ? ' · módosítva' : ''}</span></span>
+            <span className="sorlista__muvelet"><${K.Button} size="sm" variant="quiet" onClick=${() => setFegyverSzerk((r.fegyver_kezi || {})[t.kulcs] ? t : { ...t, eredeti: null })}>Módosítás<//></span>
+          </li>`)}</ul>
+        </div>
+      </details>` : null}
+      ${fegyverSzerk ? html`<${FegyverKeziAblak} fegyver=${fegyverSzerk} kezi=${(r.fegyver_kezi || {})[fegyverSzerk.kulcs] || null}
+        hatokor="Csak erre a csatára szól." onBezar=${() => setFegyverSzerk(null)}
+        onMent=${(uj) => lep(`${r.nev}: ${fegyverSzerk.nev_hu} ${uj ? 'módosítva' : 'visszaállítva'} (DM)`, (x) => C.fegyverKeziBeallitas(x, r.id, fegyverSzerk.kulcs, uj))}/>` : null}
 
       ${harcolhat ? html`<div>
         <p className="cimke" style=${{ margin: 0 }}>Cselekvések</p>
@@ -713,26 +729,39 @@ export function TamadasAblak({ cs, nezetek, lapok, kampany, forrasok, vegrehajt,
   };
   const mh = C.mutatvanyHatasok(mut ? mut.mutatvanyok : [], lapok);
   const kif = C.sebzesKifejezes(t.sebzes) || { kocka: 1, plusz: 0, ismeretlen: true };
-  const kocka = kif.kocka + mh.sebzes_kocka;
+  // d6-os fegyvernél a mutatványok kockái az alapdobásba kerülnek; d3-asnál (ököl) külön d6-os dobás
+  const oldal = kif.oldal || 6;
+  const alapKocka = oldal === 6 ? kif.kocka + mh.sebzes_kocka : kif.kocka;
+  const extraKocka = oldal === 6 ? 0 : mh.sebzes_kocka;
+  const kocka = alapKocka + extraKocka;
   const plusz = kif.plusz + (cselekves === 'mindent_bele' ? 1 : 0);
-  const nyers = (kockak) => osszeg(kockak) + plusz;
-  const szamol = (kockak, celR) => { const a = celAdat(celR, nezetek); return C.sebzesSzamol({ osszeg: nyers(kockak), pancelertek: a.pancelertek, atuto: t.atuto, atuto_ellen: a.atuto_ellen, fel_pancel: mh.fel_pancel }); };
-  const sebzesDobas = (celR, setSeb) => (kockak, beirt) => {
-    dobasNaplo({ r: tamado, mire: `Sebzés: ${tamado.nev} → ${celR.nev}`, kockak, osszeallitas: { bonusz: plusz, reszek: plusz ? [{ ertek: plusz, eredet: 'Sebzés bónusza' }] : [] }, tipus: 'sebzes', kezi: beirt });
-    setSeb({ kockak, kezi: beirt });
+  const kifP = { ...kif, plusz };
+  const nyers = (seb) => C.sebzesNyers(kifP, seb ? seb.kockak : [], seb ? seb.extra : []);
+  const sebKesz = (seb) => kocka === 0 || (!!seb && (alapKocka === 0 || !!seb.kockak) && (extraKocka === 0 || !!seb.extra));
+  const szamol = (seb, celR) => { const a = celAdat(celR, nezetek); return C.sebzesSzamol({ osszeg: nyers(seb), pancelertek: a.pancelertek, atuto: t.atuto, atuto_ellen: a.atuto_ellen, fel_pancel: mh.fel_pancel }); };
+  const sebzesDobas = (celR, seb, setSeb, mezo) => (kockak, beirt) => {
+    const extraE = mezo === 'extra';
+    dobasNaplo({ r: tamado, mire: `${extraE ? 'Sebzés (mutatvány)' : 'Sebzés'}: ${tamado.nev} → ${celR.nev}`, kockak,
+      osszeallitas: { bonusz: extraE ? 0 : plusz, reszek: plusz && !extraE ? [{ ertek: plusz, eredet: 'Sebzés bónusza' }] : [] }, tipus: 'sebzes', kezi: beirt });
+    setSeb({ ...(seb || {}), [mezo]: kockak, ...(extraE ? {} : { kezi: beirt }) });
   };
+  const sebzesDobok = (celR, seb, setSeb) => html`
+    ${alapKocka > 0 ? html`<${Kockadobo} key=${'a' + alapKocka + oldal} db=${alapKocka} oldal=${oldal} kockak=${seb ? seb.kockak || null : null} kezi=${seb && seb.kezi}
+      felirat=${`Sebzés: ${alapKocka}d${oldal}`} onDobas=${sebzesDobas(celR, seb, setSeb, 'kockak')}/>` : null}
+    ${extraKocka > 0 ? html`<${Kockadobo} key=${'e' + extraKocka} db=${extraKocka} kockak=${seb ? seb.extra || null : null}
+      felirat=${`Mutatvány: +${extraKocka}d6`} onDobas=${sebzesDobas(celR, seb, setSeb, 'extra')}/>` : null}`;
   const cel2 = C.resztvevo(cs, cel2Id);
   const ved2 = cel2 ? celAdat(cel2, nezetek).vedekezes : null;
   const talalat2 = cel2 && dobas ? (ved2 === null ? true : dobas.osszeg >= ved2) : false;
-  const kesz1 = dobas && (!dobas.talalat || kocka === 0 || seb1);
-  const kesz = !felelmetesGatol && kesz1 && (!dobas || !dobas.talalat || !mh.kettos || !cel2 || !talalat2 || kocka === 0 || seb2) && !mutNyitva && !(dobas && dobas.mp && !mut);
+  const kesz1 = dobas && (!dobas.talalat || sebKesz(seb1));
+  const kesz = !felelmetesGatol && kesz1 && (!dobas || !dobas.talalat || !mh.kettos || !cel2 || !talalat2 || sebKesz(seb2)) && !mutNyitva && !(dobas && dobas.mp && !mut);
 
   const alkalmaz = () => {
     const m = {
       tipus: 'tamadas', r: tamado.id, cel: cel.id, cselekves, tamadas: { nev: t.nev_hu, atuto: !!t.atuto },
-      osszeg: dobas.osszeg, talalat: dobas.talalat, sebzes: dobas.talalat ? nyers(seb1 ? seb1.kockak : []) : 0, pancel: celA.pancelertek,
+      osszeg: dobas.osszeg, talalat: dobas.talalat, sebzes: dobas.talalat ? nyers(seb1) : 0, pancel: celA.pancelertek,
       fel_pancel: !!mh.fel_pancel, kegyelem,
-      masodik: dobas.talalat && mh.kettos && cel2 && talalat2 ? { cel: cel2.id, sebzes: nyers(seb2 ? seb2.kockak : []), talalat: true, pancel: celAdat(cel2, nezetek).pancelertek } : null,
+      masodik: dobas.talalat && mh.kettos && cel2 && talalat2 ? { cel: cel2.id, sebzes: nyers(seb2), talalat: true, pancel: celAdat(cel2, nezetek).pancelertek } : null,
       hatasok: { fekszik: mh.fekszik, vedoallas: mh.vedoallas, atvetel: mh.atvetel, villam: mh.villam },
       mutatvanyok: mut ? mut.mutatvanyok.map((x) => x.nev) : [],
       mutatvany_probak: dobas.talalat && mut ? M.mutatvanyProbak(mut.mutatvanyok).map((p) => ({ ...p, bonusz: t.tamadas })) : []
@@ -762,7 +791,7 @@ export function TamadasAblak({ cs, nezetek, lapok, kampany, forrasok, vegrehajt,
       </div>
       ${figyelmeztetes ? html`<${Uzenet} tonus="warning">${figyelmeztetes}<//>` : null}
       ${fenyegeto && celId !== fenyegeto.forras ? html`<${Uzenet} tonus="warning">${tamado.nev} Megfélemlítve: ebben a körében ${fenyegetoNev || 'a fenyegetőt'} kell támadnia.<//>` : null}
-      ${C.vanFeltetel(tamado, 'lefegyverezve') && !t.termeszetes ? html`<${Uzenet} tonus="warning">${tamado.nev} Lefegyverezve: a fegyvere a földön van, előbb Előkészítés kell (vagy más fegyver).<//>` : null}
+      ${C.vanFeltetel(tamado, 'lefegyverezve') && !t.termeszetes && !t.beepitett ? html`<${Uzenet} tonus="warning">${tamado.nev} Lefegyverezve: a fegyvere a földön van, előbb Előkészítés kell (vagy más fegyver).<//>` : null}
       ${felelmetes ? html`<div className="verem">
         <${Uzenet} tonus=${batorsag ? (batorsag.siker ? 'success' : 'danger') : 'warning'}>${cel.nev} Félelmetes varázslat alatt áll: közelharci támadás előtt Akaraterő (Bátorság) próba ${felelmetes.ertek} ellen${batorsag ? (batorsag.siker ? `, sikerült (${batorsag.osszeg}).` : `, nem sikerült (${batorsag.osszeg}): támadás helyett Mozgás vagy Védekezés.`) : '.'}<//>
         ${!batorsag ? html`<${Kockadobo} db=${3} kockak=${null} felirat="Bátorság: 3d6" onDobas=${(kockak, beirt) => {
@@ -792,7 +821,8 @@ export function TamadasAblak({ cs, nezetek, lapok, kampany, forrasok, vegrehajt,
       ${dobas && dobas.mp && dobas.talalat && !mut && !mutNyitva ? html`<div className="gombsor"><${K.Button} variant="primary" onClick=${() => setMutNyitva(true)}>${dobas.mp} Mutatványpont elköltése<//>
         <${K.Button} variant="quiet" onClick=${() => mutKesz({ mutatvanyok: [], plusz: [] })}>Nem költök<//></div>` : null}
       ${dobas && mutNyitva ? html`<${MutatvanyValaszto} lapok=${lapok} lap=${nz} pont=${dobas.mp} celpont=${celA && celA.nz}
-        kontextus=${{ tipus: 'tamadas', tamadas: t.tavolsagi ? 'tavolsagi' : 'kozelharci', tul: t.tulajdonsag || undefined, fokusz: t.fokusz || undefined }}
+        kontextus=${{ tipus: 'tamadas', tamadas: t.tavolsagi ? 'tavolsagi' : 'kozelharci', tul: t.tulajdonsag || undefined, fokusz: t.fokusz || undefined,
+          fegyver: t.fegyver || undefined, fegyvercsoport: t.fegyvercsoport || undefined, ketkezes: t.fegyver ? !!t.ketkezes : undefined }}
         forrasok=${forrasok} beallitas=${kampany.beallitasok} onKesz=${mutKesz} onMegse=${() => setMutNyitva(false)}/>` : null}
       ${mut && !mutNyitva ? html`<div className="gombsor">
         <p className="mutatvany__osszegzes">✓ ${mut.mutatvanyok.length ? mut.mutatvanyok.map((m) => `${m.nev}${m.db > 1 ? ' × ' + m.db : ''} (${m.mp})`).join(', ') : 'Nem költött pontot.'}</p>
@@ -805,14 +835,14 @@ export function TamadasAblak({ cs, nezetek, lapok, kampany, forrasok, vegrehajt,
       <${MutatvanyProbaJelzes} mutatvanyok=${mut && dobas && dobas.talalat ? mut.mutatvanyok : []}/>
 
       ${dobas && dobas.talalat && (!dobas.mp || mut) && !mutNyitva ? html`<div className="verem">
-        <p className="cimke" style=${{ margin: 0 }}>Sebzés: ${kocka ? `${kocka}d6` : ''}${plusz ? elojel(plusz) : ''}${kif.ismeretlen ? ' (a sebzés formája ismeretlen, 1d6-tal számolok)' : ''}${t.atuto ? ' · átütő' : ''}</p>
-        ${kocka > 0 ? html`<${Kockadobo} db=${kocka} kockak=${seb1 ? seb1.kockak : null} kezi=${seb1 && seb1.kezi} felirat=${`Sebzés: ${kocka}d6`} onDobas=${sebzesDobas(cel, setSeb1)}/>` : null}
-        ${seb1 || kocka === 0 ? html`<${SebzesSor} cel=${cel} sz=${szamol(seb1 ? seb1.kockak : [], cel)}/>` : null}
+        <p className="cimke" style=${{ margin: 0 }}>Sebzés: ${kif.felez ? '(' : ''}${alapKocka ? `${alapKocka}d${oldal}` : ''}${extraKocka ? ` + ${extraKocka}d6` : ''}${plusz ? elojel(plusz) : ''}${kif.felez ? ') / 2, lefelé kerekítve' : ''}${kif.ismeretlen ? ' (a sebzés formája ismeretlen, 1d6-tal számolok)' : ''}${t.atuto ? ' · átütő' : ''}</p>
+        ${sebzesDobok(cel, seb1, setSeb1)}
+        ${sebKesz(seb1) ? html`<${SebzesSor} cel=${cel} sz=${szamol(seb1, cel)}/>` : null}
         ${mh.kettos ? html`<div className="verem">
           <${Valaszto} label="Kettős csapás: második célpont" value=${cel2Id} ures="válassz…" onChange=${(x) => { setCel2Id(x); setSeb2(null); }}
             opciok=${celpontok.filter((x) => x.id !== celId).map((x) => ({ value: x.id, label: `${x.nev}${vedSzoveg(x)}` }))}/>
-          ${cel2 ? (talalat2 ? html`${kocka > 0 ? html`<${Kockadobo} db=${kocka} kockak=${seb2 ? seb2.kockak : null} kezi=${seb2 && seb2.kezi} felirat=${`Sebzés: ${kocka}d6`} onDobas=${sebzesDobas(cel2, setSeb2)}/>` : null}
-            ${seb2 || kocka === 0 ? html`<${SebzesSor} cel=${cel2} sz=${szamol(seb2 ? seb2.kockak : [], cel2)}/>` : null}` : html`<p className="kicsi">${cel2.nev}: a támadás összege nem éri el a Védekezését.</p>`) : null}
+          ${cel2 ? (talalat2 ? html`${sebzesDobok(cel2, seb2, setSeb2)}
+            ${sebKesz(seb2) ? html`<${SebzesSor} cel=${cel2} sz=${szamol(seb2, cel2)}/>` : null}` : html`<p className="kicsi">${cel2.nev}: a támadás összege nem éri el a Védekezését.</p>`) : null}
         </div>` : null}
         <${Jelolo} checked=${kegyelem} onChange=${setKegyelem}>Ha leterítené: eszméletlen 1 Egészséggel (a kegyelemdöfés elmarad)<//>
       </div>` : null}

@@ -82,7 +82,7 @@ for (let i = 0; i < 230; i++) L.penzValtozas(p, LAPOK, 1, 'apró');
 ellenoriz(p.felszereles.jatek.length <= 200 && p.felszereles.jatek[0].tipus === 'osszevont' && p.felszereles.penz_rez === elotte + 230, 'sok tételnél a régiek összevonódnak, az egyenleg nem változik', p.felszereles.jatek.length);
 ellenoriz(p.felszereles.targyak.find((t) => t.nev === 'Ezüst serleg'), 'az összevonás után a tárgyak megmaradnak');
 lap = karakterSzamol(p, LAPOK);
-ellenoriz(lap.penz_rez === p.felszereles.penz_rez && lap.fegyverek.length === 1, 'a számoló a játék tételeivel együtt dolgozik');
+ellenoriz(lap.penz_rez === p.felszereles.penz_rez && lap.fegyverek.filter((w) => !w.beepitett).length === 1, 'a számoló a játék tételeivel együtt dolgozik');
 
 // Fegyverpróba: hosszú hatótáv, képzetlen csoport fél hatótávja, fókusz nélküli csoport.
 const f = harcos();

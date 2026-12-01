@@ -10,6 +10,7 @@ import { TamadasAblak, GyogyitasAblak, VarazslatAblak, CelpontProbak, forrasNeze
 import * as C from '../jatek/csata.js';
 import * as M from '../jatek/csatamuvelet.js';
 import * as P from '../jatek/proba.js';
+import * as LN from '../jatek/leny.js';
 
 const ALLAPOT_TONUS = { aktiv: undefined, haldoklik: 'danger', kiesett: 'warning', halott: 'danger' };
 const lapokBol = (szabalyok) => (szabalyok && szabalyok.adat && szabalyok.adat.lapok) || null;
@@ -68,9 +69,9 @@ function CsataSav({ szerver, allapot, naploz }) {
   // a saját résztvevők lény-nézete (karakterlap vagy a követő statblokkja)
   const nezetek = useMemo(() => {
     const m = {};
-    sajat.forEach((r) => { m[r.id] = forrasNezet(r.forras, { allapot, lapok }); });
+    sajat.forEach((r) => { m[r.id] = LN.nezetKezivel(forrasNezet(r.forras, { allapot, lapok }), r.fegyver_kezi); });
     return m;
-  }, [iranyitott.join(), allapot, lapok]);
+  }, [iranyitott.join(), sajat.map((r) => JSON.stringify(r.fegyver_kezi || '')).join(), allapot, lapok]);
   const kampany = allapot.kampany;
   const forrasok = kampany.aktiv_forrasok || [];
   const dobasNaplo = ({ r, mire, kockak, osszeallitas, ert, celertek, tipus, kezi }) => {
@@ -182,7 +183,7 @@ function SajatResztvevo({ r, nz, cs, lapok, vegrehajt, setAblak }) {
         ${C.vanFeltetel(r, 'fekszik') ? html`<${K.Button} size="md" variant="primary" disabled=${!mellek} onClick=${() => vegrehajt({ tipus: 'cselekves', r: r.id, kulcs: 'mozgas' })}>Felállás (m)<//>` : null}
         ${C.vanFeltetel(r, 'lefegyverezve') ? html`<${K.Button} size="md" variant="primary" disabled=${!mellek} onClick=${() => vegrehajt({ tipus: 'cselekves', r: r.id, kulcs: 'keszenlet' })}>Fegyver vissza (m)<//>` : null}
       </div>
-      ${!tamadasok.length && nz ? html`<p className="halvany kicsi" style=${{ margin: 0 }}>Nincs felszerelt fegyver: a karakterlap Felszerelés részén állíthatod.</p>` : null}
+      ${!tamadasok.length && nz ? html`<p className="halvany kicsi" style=${{ margin: 0 }}>Nincs támadása.</p>` : null}
       <details className="lenyilo">
         <summary>Más cselekvés</summary>
         <div className="verem">

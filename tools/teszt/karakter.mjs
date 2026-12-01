@@ -266,6 +266,32 @@ ellenoriz(karakterSzamol({}, LAPOK).egeszseg.ertek === 0 && karakterSzamol(null,
 
 // ---------- Kivonat és méret ----------
 const kiv = szamitottKivonat(karakterSzamol(nicole(), LAPOK));
+// ---------- Beépített fegyverek: ököl és rögtönzött fegyver (AK 57.), DM kézi módosítás ----------
+{
+  const lp = karakterSzamol(nicole(), LAPOK);
+  const okol = lp.fegyverek.find((w) => w.id === 'fgy_fist');
+  const rogt = lp.fegyverek.find((w) => w.id === 'fgy_improvised_weapon');
+  ellenoriz(okol && okol.beepitett && okol.felszerelve && okol.ismert && okol.tamadas === 3 && okol.sebzes === '1d3+3' && okol.nev_hu === 'Ököl',
+    'ököl mindig kéznél: Pontosság 1 + Verekedés 2 = +3, 1d3 + Erő 3', okol);
+  ellenoriz(rogt && rogt.beepitett && rogt.tamadas === 3 && rogt.sebzes === '1d6+2', 'rögtönzött fegyver: +3, 1d6−1 + Erő 3 = 1d6+2', rogt);
+  ellenoriz(!kodok(lp).length && !lp.figyelmeztetesek.some((x) => x.targy === 'fgy_fist'), 'a beépített fegyverek nem adnak figyelmeztetést', lp.figyelmeztetesek);
+  const ui = nicole();
+  ui.szintek[0].kapott.push({ tipus: 'talentum', id: 'tal_unarmed_style' });
+  const LAPOK2 = { ...LAPOK, 'Talentumok': (LAPOK['Talentumok'] || []).concat([{ id: 'tal_unarmed_style', nev_hu: 'Fegyvertelen harcmodor', nev_en: 'Unarmed Style', forras: 'Alapkönyv', reszletek: { osztalyok: ['osz_warrior'], elofeltetel: [] } }]) };
+  const ok2 = karakterSzamol(ui, LAPOK2).fegyverek.find((w) => w.id === 'fgy_fist');
+  ellenoriz(ok2 && ok2.sebzes === '1d6+3', 'Fegyvertelen harcmodor (Kezdő): az ököl 1d6 + Erő', ok2);
+  const LAPOK3 = { ...LAPOK, 'Fegyverek': LAPOK['Fegyverek'].concat([{ id: 'fgy_fist', nev_hu: 'Ököl (szabályadat)', nev_en: 'Fist', csoport: 'fcs_brawling', sebzes: '1d3', min_ero: '', reszletek: {} }]) };
+  ellenoriz(karakterSzamol(nicole(), LAPOK3).fegyverek.filter((w) => w.id === 'fgy_fist').map((w) => w.nev_hu).join() === 'Ököl (szabályadat)', 'ha a szabályadatban van ököl, az adja a nevét (és csak egyszer szerepel)');
+  const km = nicole();
+  km.fegyver_kezi = { fgy_two_handed_axe: { tamadas: 6, sebzes: '3d6+5', atuto: true, nev_hu: 'Csorba fejsze', megjegyzes: 'DM' }, fgy_fist: { sebzes: '1d6+3' } };
+  const lk = karakterSzamol(km, LAPOK).fegyverek;
+  const fk = lk.find((w) => w.id === 'fgy_two_handed_axe');
+  ellenoriz(fk.kezi && fk.tamadas === 6 && fk.sebzes === '3d6+5' && fk.atuto && fk.nev_hu === 'Csorba fejsze' && fk.eredeti.tamadas === 3 && fk.eredeti.sebzes === '3d6+3' && fk.kezi_megjegyzes === 'DM',
+    'DM kézi módosítás: a fegyver minden értéke felülírható, az eredeti megmarad', fk);
+  ellenoriz(lk.find((w) => w.id === 'fgy_fist').sebzes === '1d6+3' && lk.find((w) => w.id === 'fgy_improvised_weapon').kezi === undefined, 'a beépített fegyver is módosítható, a többi érintetlen');
+  ellenoriz(JSON.stringify(normalizal({ ...nicole(), fegyver_kezi: [] }).fegyver_kezi) === '{}', 'a fegyver_kezi mező mindig objektum');
+}
+
 ellenoriz(kiv.egeszseg_max === 37 && kiv.tulajdonsagok.tul_fighting === 3 && kiv.figyelmeztetes_db === 0, 'mentési kivonat');
 ellenoriz(JSON.stringify(nicole()).length < 4000, 'egy 1. szintű karakter jóval a cellakorlát alatt marad (' + JSON.stringify(nicole()).length + ' karakter)');
 

@@ -6,6 +6,8 @@
 // változtatás nélkül dolgozik vele: tulajdonsagok[t].ertek, fokuszok[id].bonusz.
 import { karakterSzamol, sebzesSzoveg } from '../karakter/szamol.js';
 import { TULAJDONSAGOK } from '../karakter/tablak.js';
+import { alapId } from '../karakter/jutalmak.js';
+import { listaKezivel } from '../karakter/fegyver.js';
 
 const szam = (x, alap = 0) => (x === '' || x === null || x === undefined || !Number.isFinite(Number(x)) ? alap : Number(x));
 const reszletekBol = (e) => {
@@ -132,7 +134,7 @@ export function statblokkNezet(statblokk, lapok, opciok = {}) {
     return {
       kulcs: a.kulcs || 'tamadas_' + i, nev_hu: a.nev_hu, nev_en: a.nev_en || '', tulajdonsag: t, fokusz: a.fokusz || null,
       tamadas: bonusz, sebzes, hatotav: a.hatotav || null, tavolsagi, atuto: !!a.atuto, megjegyzes: a.megjegyzes || '',
-      fegyver: a.fegyver || null, termeszetes: !a.fegyver
+      fegyver: a.fegyver || null, fegyvercsoport: a.fegyvercsoport || null, ketkezes: !!a.ketkezes, termeszetes: !a.fegyver
     };
   });
 
@@ -176,8 +178,10 @@ export function karakterNezet(adat, lapok, opciok = {}) {
   const lap = opciok.lap || karakterSzamol(adat, lapok);
   const tamadasok = (lap.fegyverek || []).filter((w) => w.felszerelve !== false).map((w) => ({
     kulcs: w.id, nev_hu: w.nev_hu, nev_en: '', tulajdonsag: w.tulajdonsag, fokusz: w.fokusz, tamadas: w.tamadas, sebzes: w.sebzes,
-    hatotav: w.hatotav || null, tavolsagi: !!w.tavolsagi, atuto: false, megjegyzes: w.ismert === false ? 'Képzetlen fegyvercsoport.' : '',
-    fegyver: w.termeszetes ? null : w.id, termeszetes: !!w.termeszetes
+    hatotav: w.hatotav || null, tavolsagi: !!w.tavolsagi, ketkezes: !!w.ketkezes, atuto: !!w.atuto,
+    megjegyzes: [w.ismert === false ? 'Képzetlen fegyvercsoport.' : '', w.kezi_megjegyzes || ''].filter(Boolean).join(' '),
+    fegyver: w.termeszetes ? null : alapId(w.id), fegyvercsoport: w.csoport || null, termeszetes: !!w.termeszetes, beepitett: !!w.beepitett,
+    kezi: !!w.kezi, eredeti: w.eredeti || null
   }));
   return {
     tipus: 'karakter',
@@ -243,6 +247,12 @@ export function lenyNezet(forras, lapok, opciok = {}) {
     });
   }
   return null;
+}
+
+// A csata résztvevőjének kézi fegyvermódosításai (a DM adja, csak arra a csatára): a nézet támadásai felülírva.
+export function nezetKezivel(nz, kezik) {
+  if (!nz || !kezik || !Object.keys(kezik).length) return nz;
+  return { ...nz, tamadasok: listaKezivel(nz.tamadasok, kezik, 'kulcs') };
 }
 
 // Rövid kivonat a listákhoz (Bestiárium kártya fejléce).

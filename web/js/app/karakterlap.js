@@ -23,6 +23,7 @@ import * as J from '../karakter/jegyzet.js';
 import * as KJ from '../karakter/jutalmak.js';
 import { JutalmakPanel } from './karakter_jutalmak.js';
 import { KarakterPihenes } from './pihenes.js';
+import { FegyverKeziAblak } from './fegyverkezi.js';
 
 const TUL_NEV = {
   tul_accuracy: 'Pontosság', tul_communication: 'Kommunikáció', tul_constitution: 'Szívósság', tul_dexterity: 'Ügyesség',
@@ -246,8 +247,10 @@ function Tulajdonsagok(p) {
 }
 
 function Fegyverek(p) {
-  const { lap } = p;
+  const { lap, adat, dm, valtoztat } = p;
   const [proba, setProba] = useState(null);
+  const [szerk, setSzerk] = useState(null); // a módosítandó fegyver
+  const szerkesztheto = dm && !!valtoztat;
   const felszerelt = lap.fegyverek.filter((w) => w.felszerelve);
   const tobbi = lap.fegyverek.filter((w) => !w.felszerelve);
   const sor = (w) => html`<li key=${w.id} className="sorlista__sor">
@@ -258,9 +261,10 @@ function Fegyverek(p) {
       cim: 'Támadás: ' + w.nev_hu, megjegyzes: `Sebzés: ${w.sebzes}${w.hatotav ? ', hatótáv ' + w.hatotav : ''}.`
         + (w.ismert ? '' : ` Nem ismert fegyvercsoport: −2 a támadásra, fél sebzés${w.tavolsagi ? ' és fél hatótáv' : ''}.`)
         + (w.csoport_fokusz_nelkul ? ' Ehhez a fegyvercsoporthoz a könyv nem ad fókuszt. Ha a DM megengedi, fent választhatsz egy hasonlót (például Verekedés vagy Botok).' : '') })}>
-      <span><strong>${w.magikus ? html`<span className="magikusjel" aria-label="mágikus">✦ </span>` : null}${w.nev_hu}</strong><br/><span className="halvany kicsi">${w.csoport_nev}${w.hatotav ? ' · ' + w.hatotav : ''}${w.ismert ? '' : ' · nem ismert csoport'}</span></span>
+      <span><strong>${w.magikus ? html`<span className="magikusjel" aria-label="mágikus">✦ </span>` : null}${w.nev_hu}</strong><br/><span className="halvany kicsi">${w.csoport_nev}${w.hatotav ? ' · ' + w.hatotav : ''}${w.ismert ? '' : ' · nem ismert csoport'}${w.beepitett ? ' · mindig kéznél' : ''}${w.atuto ? ' · átütő' : ''}${w.kezi ? ' · DM módosította' + (w.kezi_megjegyzes ? ': ' + w.kezi_megjegyzes : '') : ''}</span></span>
       <span className="fegyver-ertek"><span>${elojel(w.tamadas)}</span><span className="halvany kicsi">${w.sebzes}</span></span>
     </button>
+    ${szerkesztheto ? html`<span className="sorlista__muvelet"><${K.Button} size="sm" variant="quiet" aria-label=${w.nev_hu + ' módosítása'} onClick=${() => setSzerk(w)}>Módosítás<//></span>` : null}
   </li>`;
   // Arkánlövés (mágus, 1. szint): Pontosság (Arkánlövés), 16 yard, 1d6 + Akaraterő; mutatvány lehetséges.
   const arkan = lap.kepessegek.some((k) => k.nev_en === 'Arcane Blast');
@@ -278,8 +282,12 @@ function Fegyverek(p) {
   return html`<${K.Panel} title="Fegyverek">
     <ul className="sorlista">${arkanSor}${felszerelt.map(sor)}</ul>
     ${tobbi.length ? html`<details className="lenyilo"><summary>Nincs a kezében (${tobbi.length})</summary><ul className="sorlista">${tobbi.map(sor)}</ul></details>` : null}
-    <p className="sugo kicsi" style=${{ margin: '8px 0 0' }}>Koppints egy fegyverre a támadópróbához. A kézben lévőket a Felszerelésnél állíthatod.</p>
+    <p className="sugo kicsi" style=${{ margin: '8px 0 0' }}>Koppints egy fegyverre a támadópróbához. A kézben lévőket a Felszerelésnél állíthatod. Az ököl és a rögtönzött fegyver mindig kéznél van.${szerkesztheto ? ' A Módosítás gombbal a fegyver bármely értékét átírhatod.' : ''}</p>
     ${proba ? html`<${ProbaAblak} ...${p} kezdet=${proba} onBezar=${() => setProba(null)}/>` : null}
+    ${szerk ? html`<${FegyverKeziAblak} fegyver=${szerk} kezi=${(adat.fegyver_kezi || {})[szerk.id] || null}
+      hatokor="A módosítás a karakteren marad, minden csatában és próbánál ez számít."
+      onMent=${(uj) => valtoztat((a) => { const k = { ...(a.fegyver_kezi || {}) }; if (uj) k[szerk.id] = uj; else delete k[szerk.id]; a.fegyver_kezi = k; })}
+      onBezar=${() => setSzerk(null)}/>` : null}
   <//>`;
 }
 

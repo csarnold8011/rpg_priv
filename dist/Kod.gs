@@ -969,7 +969,9 @@ const _m_csata = (function () {
 // A `lejar: 'sajat_kor_vege'` feltétel vagy hatás a gazdája következő körének végén jár le (Megfélemlítve, Gúnyolva,
 // Éberség); a `fogy` hatás (cel: 'proba') a következő próbánál elfogy.
 //     cselekves: { fo, mellek, plusz, lista }, gyogyithato,
-//     magiapont: null | szám, ertekek: { vedekezes, pancelertek, atuto_ellen, magiapont_max, akaratero } }
+//     magiapont: null | szám, ertekek: { vedekezes, pancelertek, atuto_ellen, magiapont_max, akaratero },
+//     fegyver_kezi?: { [támadás kulcsa]: { nev_hu?, tamadas?, sebzes?, hatotav?, tavolsagi?, ketkezes?, atuto?, megjegyzes? } } }
+// A `fegyver_kezi` a DM csatára szóló fegyvermódosítása (a karakter tartós módosítása a karakterlapon él).
 // Az `ertekek` a lény nézetének csatához kellő része (a DM és a játékos felülete írja); ebből dolgozik a háttér
 // a játékos lépéseinél (csatamuvelet.js), mert ott nincs lény-nézet.
 // A játékos karakter Egészsége és Mágiapontja a karakter saját állapotában él: a felület minden lépés után
@@ -1057,13 +1059,27 @@ function mutatvanyHatasok(mutatvanyok, lapok) {
 
 // „2d6+3”, „1d6 − 1”, „3” → { kocka: 2, plusz: 3 } (hatoldalú kockák). Ismeretlen formánál null.
 function sebzesKifejezes(s) {
-  const t = String(s === undefined || s === null ? '' : s).replace(/\s/g, '').replace(/[−–]/g, '-').toLowerCase();
+  let t = String(s === undefined || s === null ? '' : s).replace(/\s/g, '').replace(/[−–]/g, '-').toLowerCase();
   if (!t) return null;
-  let m = t.match(/^(\d*)d6([+-]\d+)?$/);
-  if (m) return { kocka: m[1] === '' ? 1 : Number(m[1]), plusz: m[2] ? Number(m[2]) : 0 };
-  m = t.match(/^([+-]?\d+)$/);
-  if (m) return { kocka: 0, plusz: Number(m[1]) };
-  return null;
+  // képzetlen fegyvercsoport: „(1d3+2)/2”, a teljes összeg fele, lefelé kerekítve (AK 56.)
+  let felez = false;
+  const f = t.match(/^\((.+)\)\/2$/);
+  if (f) { felez = true; t = f[1]; }
+  let ki = null;
+  let m = t.match(/^(\d*)d(6|3)([+-]\d+)?$/);
+  if (m) {
+    ki = { kocka: m[1] === '' ? 1 : Number(m[1]), plusz: m[3] ? Number(m[3]) : 0 };
+    if (m[2] === '3') ki.oldal = 3;
+  } else if ((m = t.match(/^([+-]?\d+)$/))) ki = { kocka: 0, plusz: Number(m[1]) };
+  if (ki && felez) ki.felez = true;
+  return ki;
+}
+
+// A sebzés nyers összege: a kockák (alap és a mutatványok d6-jai) és az állandó; képzetlen csoportnál a fele.
+const kockaOsszeg = (k) => (k || []).reduce((a, b) => a + (Number(b) || 0), 0);
+function sebzesNyers(kif, kockak = [], extra = []) {
+  const o = kockaOsszeg(kockak) + kockaOsszeg(extra) + szam(kif && kif.plusz);
+  return kif && kif.felez ? Math.floor(o / 2) : o;
 }
 
 // A tényleges sebzés: a dobás és a bónuszok összege, a Páncélérték levonásával (átütő sebzésnél nem, kivéve az
@@ -1588,6 +1604,24 @@ function ertekekBeallitas(cs, id, e) {
   return true;
 }
 
+// A DM kézi fegyvermódosítása egy résztvevőn, csak erre a csatára (kulcs: a támadás kulcsa; ertekek null: törlés).
+// A mezők a végső értéket írják felül (web/js/karakter/fegyver.js: keziAlkalmaz).
+const KEZI_FEGYVER_MEZOK = { nev_hu: 'szoveg', tamadas: 'szam', sebzes: 'szoveg', hatotav: 'szoveg', tavolsagi: 'jelolo', ketkezes: 'jelolo', atuto: 'jelolo', megjegyzes: 'szoveg' };
+function fegyverKeziBeallitas(cs, id, kulcs, ertekek) {
+  const r = resztvevo(cs, id);
+  if (!r || !kulcs) return cs;
+  const uj = { ...(r.fegyver_kezi || {}) };
+  const tiszta = {};
+  Object.entries(ertekek || {}).forEach(([k, v]) => {
+    const t = KEZI_FEGYVER_MEZOK[k];
+    if (!t || v === undefined || v === null || v === '') return;
+    if (t === 'szam') { if (Number.isFinite(Number(v))) tiszta[k] = Number(v); } else if (t === 'jelolo') tiszta[k] = !!v; else tiszta[k] = String(v).slice(0, 200);
+  });
+  if (Object.keys(tiszta).length) uj[String(kulcs)] = tiszta; else delete uj[String(kulcs)];
+  if (Object.keys(uj).length) r.fegyver_kezi = uj; else delete r.fegyver_kezi;
+  return cs;
+}
+
 // Mágiapont beállítása (0 és a maximum között).
 function magiapontBeallitas(cs, id, ertek) {
   const r = resztvevo(cs, id);
@@ -1638,7 +1672,7 @@ function kovetkezoNev(cs) {
   return r ? (proba.kor > cs.kor ? `${r.nev} (új kör)` : r.nev) : '';
 }
 
-return { MAX_NAPLO, MAX_VISSZAVONAS, KEZDEMENYEZES_FOKUSZ, GYOGYITAS_FOKUSZ, GYOGYITAS_CELERTEK, ujKulcs, ALLAPOT_NEV, FELTETELEK, CSELEKVESEK, cselekvesAdat, mutatvanyHatasok, sebzesKifejezes, sebzesSzamol, csataOsszecsapasbol, resztvevo, lepes, visszavonhato, utolsoLepes, visszavon, kezdemenyezesHianyzik, kezdemenyezesBeallitas, sorrendSzamol, athelyezes, csataKezdes, kovetkezo, sorrendElere, cselekvesEngedett, cselekvesRogzites, cselekvesFeloldas, cselekvesSzoveg, hatasHozzaadas, probaBonuszok, probaBonuszFogyasztas, vanFeltetel, hatasOsszeg, vedekezes, tamadasModositok, tamadasUtan, egeszsegBeallitas, sebzesAlkalmazas, gyogyitas, allapotBeallitas, fontosBeallitas, feltetelHozzaadas, feltetelTorles, belepes, resztvevoHozzaadas, resztvevoTorles, oldalValtas, karakterekFrissitese, ertekekBeallitas, magiapontBeallitas, karakterValtozasok, csataOsszegzes, kovetkezoNev };
+return { MAX_NAPLO, MAX_VISSZAVONAS, KEZDEMENYEZES_FOKUSZ, GYOGYITAS_FOKUSZ, GYOGYITAS_CELERTEK, ujKulcs, ALLAPOT_NEV, FELTETELEK, CSELEKVESEK, cselekvesAdat, mutatvanyHatasok, sebzesKifejezes, sebzesNyers, sebzesSzamol, csataOsszecsapasbol, resztvevo, lepes, visszavonhato, utolsoLepes, visszavon, kezdemenyezesHianyzik, kezdemenyezesBeallitas, sorrendSzamol, athelyezes, csataKezdes, kovetkezo, sorrendElere, cselekvesEngedett, cselekvesRogzites, cselekvesFeloldas, cselekvesSzoveg, hatasHozzaadas, probaBonuszok, probaBonuszFogyasztas, vanFeltetel, hatasOsszeg, vedekezes, tamadasModositok, tamadasUtan, egeszsegBeallitas, sebzesAlkalmazas, gyogyitas, allapotBeallitas, fontosBeallitas, feltetelHozzaadas, feltetelTorles, belepes, resztvevoHozzaadas, resztvevoTorles, oldalValtas, karakterekFrissitese, ertekekBeallitas, fegyverKeziBeallitas, magiapontBeallitas, karakterValtozasok, csataOsszegzes, kovetkezoNev };
 })();
 
 // ----- web/js/jatek/csatamuvelet.js -----

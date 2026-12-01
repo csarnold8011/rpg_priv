@@ -107,6 +107,16 @@ felszerelesFrissit(k, LAPOK);
 const kn = LN.lenyNezet({ tipus: 'karakter', adat: k, id: 'k1' }, LAPOK);
 ellenoriz(kn.tipus === 'karakter' && kn.nev === 'Brigitte' && kn.egeszseg.ertek === kn.lap.egeszseg.ertek && kn.vedekezes.ertek === kn.lap.vedekezes.ertek, 'karakter: a számoló értékei');
 ellenoriz(kn.tamadasok.length === kn.lap.fegyverek.filter((w) => w.felszerelve !== false).length && kn.tamadasok.every((t) => t.tamadas !== undefined), 'karakter: a fegyverekből támadások', kn.tamadasok);
+{
+  const okol = kn.tamadasok.find((t) => t.kulcs === 'fgy_fist');
+  ellenoriz(okol && okol.beepitett && okol.fegyver === 'fgy_fist' && okol.fegyvercsoport === 'fcs_brawling' && kn.tamadasok.some((t) => t.kulcs === 'fgy_improvised_weapon'),
+    'karakter: az ököl és a rögtönzött fegyver támadásként is ott van (a mutatványok feltételéhez a fegyverrel)', okol);
+  const kk = LN.nezetKezivel(kn, { fgy_fist: { tamadas: 9, sebzes: '1d6+9', megjegyzes: 'csata' } });
+  const ok2 = kk.tamadasok.find((t) => t.kulcs === 'fgy_fist');
+  ellenoriz(ok2.tamadas === 9 && ok2.sebzes === '1d6+9' && ok2.kezi && ok2.eredeti.tamadas === okol.tamadas && kn.tamadasok.find((t) => t.kulcs === 'fgy_fist').tamadas === okol.tamadas,
+    'a csata kézi fegyvermódosítása a nézeten (az eredeti nézet érintetlen)', ok2);
+  ellenoriz(LN.nezetKezivel(kn, undefined) === kn, 'módosítás nélkül ugyanaz a nézet');
+}
 
 // ---------- Lista és szűrés ----------
 let l = LN.szornySzures(LAPOK['Szörnyek']);

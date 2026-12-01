@@ -201,7 +201,7 @@ export function ellenorzes(adat, ix, lap, k) {
   varIdk.filter((x, i) => varIdk.indexOf(x) !== i).forEach((x) => f('varazslat_ketszer', x, `${elemNev(ix, 'Varázslatok', x)} kétszer szerepel.`, 'osztaly'));
 
   // ---- Fegyverek, pénz ----
-  lap.fegyverek.forEach((w) => {
+  lap.fegyverek.filter((w) => !w.beepitett).forEach((w) => {
     if (!w.ismert) f('fegyver_kepzetlen', w.id, `${w.nev_hu}: a karakter nem ismeri a(z) ${w.csoport_nev} fegyvercsoportot (−2 a támadásra, fél sebzés).`, 'felszereles');
     if (w.min_ero_alatt) f('fegyver_min_ero', w.id, `${w.nev_hu}: a minimális Erő ${w.min_ero}, a karakteré ${tulE('tul_strength')}.`, 'felszereles');
   });
@@ -220,6 +220,6 @@ export function ellenorzes(adat, ix, lap, k) {
     lap.specializaciok.forEach((t) => nezd('Specializációk', t.id));
     lap.arkanumok.forEach((t) => nezd('Arkánumok', t.id));
     lap.varazslatok.forEach((t) => nezd('Varázslatok', t.id));
-    lap.fegyverek.forEach((t) => nezd('Fegyverek', t.id));
+    lap.fegyverek.filter((t) => !t.beepitett).forEach((t) => nezd('Fegyverek', t.id));
   }
 }

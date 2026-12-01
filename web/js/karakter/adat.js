@@ -52,6 +52,8 @@ export function uresKarakter(o = {}) {
     // Játék közbeni döntések: a mutatványkezelő választásai (Előadóművészet, Mulatozás, totem, Legendás típus),
     // kulcs: a hatás `kulcs` mezője (például 'tal_performance:kezdo', 'legendas'), érték: a választott lehetőség.
     jatek: { mutatvany_valasztasok: {} },
+    // A DM kézi fegyvermódosításai fegyverenként (fegyver.js: keziAlkalmaz).
+    fegyver_kezi: {},
     // Gyorsítótár a listákhoz és a háttérhez; a felület mindig újraszámol.
     szamitott: {}
   };
@@ -68,6 +70,7 @@ export function normalizal(adat) {
   });
   ki.tulajdonsag_alap = Object.assign(uresKarakter().tulajdonsag_alap, (adat && adat.tulajdonsag_alap) || {});
   ['kezi', 'elfogadott', 'dobasok', 'jegyzetek'].forEach((k) => { if (!Array.isArray(ki[k])) ki[k] = []; });
+  if (!ki.fegyver_kezi || typeof ki.fegyver_kezi !== 'object' || Array.isArray(ki.fegyver_kezi)) ki.fegyver_kezi = {};
   if (!Array.isArray(ki.szintek) || !ki.szintek.length) ki.szintek = [uresSzint(1)];
   ki.szintek = ki.szintek
     .map((s) => Object.assign(uresSzint(Number(s.szint) || 1), s, { kapott: Array.isArray(s.kapott) ? s.kapott : [] }))

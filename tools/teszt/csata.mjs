@@ -67,6 +67,17 @@ ellenoriz(!C.cselekvesEngedett(r0, 'fo') && C.cselekvesEngedett(r0, 'mellek'), '
 // ---- sebzés, Páncélérték ----
 ellenoriz(JSON.stringify(C.sebzesKifejezes('2d6+3')) === '{"kocka":2,"plusz":3}' && C.sebzesKifejezes('d6').kocka === 1
   && C.sebzesKifejezes('1d6 − 1').plusz === -1 && C.sebzesKifejezes('4').kocka === 0 && C.sebzesKifejezes('2d8') === null, 'sebzéskifejezés');
+ellenoriz(JSON.stringify(C.sebzesKifejezes('1d3+3')) === '{"kocka":1,"plusz":3,"oldal":3}' && JSON.stringify(C.sebzesKifejezes('(1d6+2) / 2')) === '{"kocka":1,"plusz":2,"felez":true}',
+  'sebzéskifejezés: d3 (ököl) és képzetlen csoport (fele)');
+ellenoriz(C.sebzesNyers({ kocka: 1, plusz: 3, oldal: 3 }, [2], [5]) === 10 && C.sebzesNyers({ kocka: 1, plusz: 2, felez: true }, [5]) === 3,
+  'sebzés nyers összege: alap és mutatvány kockái; a fele lefelé kerekítve');
+{
+  const x = { resztvevok: [{ id: 'r1', nev: 'Ork' }] };
+  C.fegyverKeziBeallitas(x, 'r1', 'tamadas_0', { tamadas: '5', sebzes: '2d6+4', atuto: 1, ismeretlen: 'x', nev_hu: '' });
+  ellenoriz(JSON.stringify(x.resztvevok[0].fegyver_kezi) === '{"tamadas_0":{"tamadas":5,"sebzes":"2d6+4","atuto":true}}', 'csatára szóló fegyvermódosítás a résztvevőn (csak az ismert mezők)', x.resztvevok[0]);
+  C.fegyverKeziBeallitas(x, 'r1', 'tamadas_0', null);
+  ellenoriz(x.resztvevok[0].fegyver_kezi === undefined, 'a fegyvermódosítás visszaállítása');
+}
 ellenoriz(C.sebzesSzamol({ osszeg: 13, pancelertek: 4 }).vegso === 9, 'Páncélérték levonása (AK példa: 10 + 3 − 4 = 9)');
 ellenoriz(C.sebzesSzamol({ osszeg: 3, pancelertek: 5 }).vegso === 0, 'a sebzés nem negatív');
 ellenoriz(C.sebzesSzamol({ osszeg: 10, pancelertek: 5, atuto: true }).vegso === 10 && C.sebzesSzamol({ osszeg: 10, pancelertek: 5, atuto: true, atuto_ellen: true }).vegso === 5, 'átütő sebzés, kivéve az ellene védőt');

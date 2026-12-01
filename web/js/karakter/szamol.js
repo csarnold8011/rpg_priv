@@ -8,6 +8,7 @@ import { atallit } from './adat.js';
 import { ellenorzes, gyujto } from './ellenoriz.js';
 import { xpKuszob, xpSzint } from './xp.js';
 import { alapId, targyJutalma, magikusBonuszok } from './jutalmak.js';
+import { BEEPITETT_FEGYVEREK, FEGYVERTELEN_TALENTUM, OKOL_TALENTUMMAL, listaKezivel } from './fegyver.js';
 
 const ertekBol = (reszek) => reszek.reduce((a, r) => a + r.ertek, 0);
 const nevE = (e, tartalek) => (e ? e.nev_hu || e.nev_en || e.id : tartalek || '');
@@ -357,7 +358,7 @@ export function karakterSzamol(nyers, lapok, opciok = {}) {
 
   const fegyverAlt = reszletek(ix.elem('Fegyverek', 'fgy_altalanos'));
   const eszlelesCsoportok = fegyverAlt.eszleles_sebzes_csoportok || ['fcs_black_powder', 'fcs_bows'];
-  const fegyverek = targyak.filter((t) => t.id.startsWith('fgy_') && t.elem).map((t) => {
+  const fegyverSzamol = (t) => {
     const e = t.elem;
     const r = reszletek(e);
     const cs = ix.elem('Fegyvercsoportok', e.csoport);
@@ -381,8 +382,22 @@ export function karakterSzamol(nyers, lapok, opciok = {}) {
       hatotav, ketkezes: !!r.ketkezes, tavolsagi: !!r.tavolsagi,
       // Van-e hosszú hatótáv (ott a támadás büntetést kap), és a csoporthoz tartozik-e fókusz a szabályokban.
       hosszu_tav: !!r.hosszu, hosszu_buntetes: szam(fegyverAlt.hosszu_hatotav_buntetes, -2),
-      csoport_fokusz_nelkul: !!cs && !csr.fokusz
+      csoport_fokusz_nelkul: !!cs && !csr.fokusz, atuto: !!r.atuto
     };
+  };
+  const fegyverek = targyak.filter((t) => t.id.startsWith('fgy_') && t.elem).map(fegyverSzamol);
+
+  // Beépített fegyverek (ököl, rögtönzött fegyver): mindig kéznél vannak, nem tárgyak. Ha a szabályadatban van
+  // ilyen sor (azonosító vagy angol név szerint), az adja a nevét és a sebzését; ököl a Fegyvertelen harcmodorral 1d6.
+  BEEPITETT_FEGYVEREK.forEach((b) => {
+    if (targyak.some((t) => alapId(t.id) === b.id)) return;
+    const sor = ix.elem('Fegyverek', b.id) || (ix.lista('Fegyverek') || []).find((x) => x.nev_en === b.nev_en) || null;
+    const e = { id: b.id, nev_hu: b.nev_hu, nev_en: b.nev_en, csoport: b.csoport, sebzes: b.sebzes, min_ero: null, reszletek: {}, ...(sor || {}) };
+    e.csoport = e.csoport || b.csoport;
+    e.sebzes = e.sebzes || b.sebzes;
+    if (b.id === 'fgy_fist' && talentumFokozat(FEGYVERTELEN_TALENTUM) >= 1) e.sebzes = OKOL_TALENTUMMAL;
+    const w = fegyverSzamol({ id: b.id, elem: e, felszerelve: true, nev: e.nev_hu || b.nev_hu });
+    fegyverek.push({ ...w, beepitett: true, csoport: e.csoport || b.csoport });
   });
 
   termeszetesFegyverek.forEach((w, i) => {
@@ -392,7 +407,7 @@ export function karakterSzamol(nyers, lapok, opciok = {}) {
       id: 'termeszetes_' + i, nev_hu: w.nev_hu, csoport: null, csoport_nev: 'természetes fegyver', felszerelve: true,
       tulajdonsag: tulId, fokusz: fok ? w.fokusz : null, tamadas: tulErtek(tulId) + fok,
       sebzes: sebzesSzoveg(w.sebzes, tulErtek('tul_strength')), sebzes_tulajdonsag: 'tul_strength', ismert: true,
-      min_ero: null, min_ero_alatt: false, hatotav: null, ketkezes: false, tavolsagi: false, termeszetes: true
+      min_ero: null, min_ero_alatt: false, hatotav: null, ketkezes: false, tavolsagi: false, termeszetes: true, atuto: false
     });
   });
 
@@ -423,7 +438,8 @@ export function karakterSzamol(nyers, lapok, opciok = {}) {
     pancelertek: vegso('pancelertek', pancelReszek),
     pancel: pancelT ? { id: pancelT.id, nev_hu: tnev(pancelT), buntetes: sebessegBuntetes, ugyesseg_buntetes: ugyessegBuntetes } : null,
     pajzs: pajzsT ? { id: pajzsT.id, nev_hu: tnev(pajzsT) } : null,
-    fegyverek,
+    // a DM kézi módosításai (karakterlap): a végső értékeket írják felül
+    fegyverek: listaKezivel(fegyverek, adat.fegyver_kezi),
     nyelvek: [...new Set([...(fr.nyelvek || []), ...(adat.alap.nyelvek || [])])],
     kepessegek,
     penz_rez: szam(adat.felszereles.penz_rez),
