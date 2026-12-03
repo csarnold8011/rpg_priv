@@ -4,6 +4,12 @@
 const TAROLO_KULCS = 'fage.munkamenet';
 const URL_KULCS = 'fage.api_url';
 
+// Időkorlátok (ms). Válasz nélkül lógó kérés nélkülük örökre feltartaná a mentési sort.
+const KORLAT_ALAP = 60000;
+const KORLAT_FIGYELES = 20000;
+const KORLAT_NAGY = 120000;       // képfeltöltés és más nagy törzs
+const NAGY_TORZS = 200000;        // karakter
+
 function olvas(kulcs) {
   try { return JSON.parse(localStorage.getItem(kulcs)); } catch (e) { return null; }
 }
@@ -33,18 +39,34 @@ export class Api {
   get felhasznalo() { return this.munkamenet ? this.munkamenet.felhasznalo : null; }
   get bejelentkezve() { return !!(this.munkamenet && this.munkamenet.token); }
 
-  async hivas(action, adat) {
+  // opciok: { keres_id: az ismételt küldést ezzel ismeri fel a háttér, korlat: időkorlát ms-ban }
+  async hivas(action, adat, opciok = {}) {
     if (!this.url) throw new ApiHiba('nincs_url', 'Nincs megadva a háttérszolgáltatás címe.');
-    let valasz;
+    const torzs = JSON.stringify({ action, token: this.munkamenet && this.munkamenet.token, adat: adat || {}, keres_id: opciok.keres_id });
+    const korlat = torzs.length > NAGY_TORZS ? KORLAT_NAGY
+      : opciok.korlat || (action === 'state.poll' ? KORLAT_FIGYELES : KORLAT_ALAP);
+    const megszakito = new AbortController();
+    const idozito = setTimeout(() => megszakito.abort(), korlat);
+    let valasz, megjott = false;
     try {
       const v = await fetch(this.url, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ action, token: this.munkamenet && this.munkamenet.token, adat: adat || {} })
+        body: torzs,
+        signal: megszakito.signal
       });
+      megjott = true;
       valasz = await v.json();
     } catch (e) {
-      throw new ApiHiba('halozat', 'Nincs kapcsolat a szerverrel.');
+      // A kód mindhárom esetben 'halozat' (a mentés sorban marad), az ok mondja meg, mi történt.
+      const ok = megszakito.signal.aborted ? 'idotullepes' : (megjott ? 'rossz_valasz' : 'nincs_net');
+      const uzenet = ok === 'idotullepes' ? 'A szerver nem válaszolt időben. Mielőtt megismétled, nézd meg, nem történt-e már meg.'
+        : (ok === 'rossz_valasz' ? 'A szerver hibás választ küldött.' : 'Nincs kapcsolat a szerverrel.');
+      const hiba = new ApiHiba('halozat', uzenet);
+      hiba.ok = ok;
+      throw hiba;
+    } finally {
+      clearTimeout(idozito);
     }
     if (!valasz.ok) {
       if (valasz.hiba === 'nincs_bejelentkezve' || valasz.hiba === 'lejart') this.kijelentkezes();

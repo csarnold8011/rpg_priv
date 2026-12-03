@@ -81,7 +81,7 @@ select.valaszto { appearance: auto; width: 100%; }
 .fejlec__menu { display: none; margin-left: calc(-1 * var(--space-2)); }
 .szinkron { font-family: var(--font-sans); font-size: 14px; line-height: 20px; font-weight: 700; white-space: nowrap; }
 .szinkron--jo { color: var(--success); }
-.szinkron--rossz { color: var(--warning); }
+.szinkron--rossz { color: var(--warning); white-space: normal; }
 
 /* ---- Nyitóoldal (belépés) ---- */
 .nyito { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: var(--space-4); }

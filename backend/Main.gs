@@ -100,13 +100,40 @@ function doPost(e) {
     let felh = null;
     if (!muvelet.nyilvanos) felh = tokenEllenorzes_(keres.token);
     if (muvelet.szerep && felh.r !== muvelet.szerep) throw hiba_('nincs_jogosultsag', 'Ehhez nincs jogosultságod.');
-    const eredmeny = muvelet.fn(keres.adat || {}, felh) || {};
-    if (eredmeny._nyers) return nyers_(eredmeny._nyers);
-    return json_(Object.assign({ ok: true }, eredmeny));
+    return egyszer_(felh, keres.keres_id, function () {
+      const eredmeny = muvelet.fn(keres.adat || {}, felh) || {};
+      if (eredmeny._nyers) return nyers_(eredmeny._nyers);
+      return json_(Object.assign({ ok: true }, eredmeny));
+    });
   } catch (err) {
     if (err && err.kod) return json_(Object.assign({ ok: false, hiba: err.kod, uzenet: err.uzenet || '' }, err.extra || {}));
     console.error(err && err.stack || err);
     return json_({ ok: false, hiba: 'szerverhiba', uzenet: String(err && err.message || err) });
+  }
+}
+
+// ---- Ismételt küldés ----
+
+// A felület időtúllépés után ugyanazzal a keres_id-vel küldi újra a mentést. Ha az elsőre már lefutott,
+// a tárolt választ kapja vissza (nem fut le még egyszer); ha még fut, 'folyamatban' a válasz.
+// Hibával végződött művelet nem tárolódik, az újraküldve újra lefut.
+const ISMETLES_MP = 21600;
+const FUTAS_MP = 360; // az Apps Script leghosszabb futása
+
+function egyszer_(felh, keresId, fn) {
+  if (!felh || !keresId) return fn();
+  const kulcs = 'kr_' + felh.n + '_' + String(keresId).slice(0, 60);
+  const c = CacheService.getScriptCache();
+  const kesz = gyorsitotarOlvasas_(kulcs);
+  if (kesz !== null) return nyers_(kesz);
+  if (c.get(kulcs + '_fut') !== null) throw hiba_('folyamatban', 'Ez a mentés még folyamatban van.');
+  c.put(kulcs + '_fut', '1', FUTAS_MP);
+  try {
+    const valasz = fn();
+    gyorsitotarIras_(kulcs, valasz.getContent(), ISMETLES_MP);
+    return valasz;
+  } finally {
+    c.remove(kulcs + '_fut');
   }
 }
 
@@ -140,7 +167,11 @@ function igaz_(x) {
 // Zárolás alatt a lapok mindig a táblázatból olvasódnak (lásd Adat.gs, gyorsítótár).
 function zarolva_(fn) {
   const zar = LockService.getScriptLock();
-  zar.waitLock(15000);
+  try {
+    zar.waitLock(15000);
+  } catch (e) {
+    throw hiba_('foglalt', 'A szerver foglalt, próbáld újra.'); // a sorban álló mentést a felület újraküldi
+  }
   const elozo = _zarolasAlatt;
   _zarolasAlatt = true;
   try {

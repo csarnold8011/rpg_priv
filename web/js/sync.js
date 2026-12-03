@@ -9,6 +9,10 @@
 //                        { tipus: 'hiba', valtozas, hiba }        a szerver elutasította a változást
 
 const SOR_KULCS = 'fage.varakozo';
+const KULDES_KORLAT = 30000;                    // ennyi után a sorban álló kérést megszakítja és újraküldi
+const UJRA_KESLELTETES = [2000, 5000, 10000];   // egymás utáni sikertelen próbák között
+// Ezeknél a mentés a sorban marad: nem ért célba, vagy a háttér még dolgozik rajta, illetve foglalt.
+const UJRAPROBALHATO = ['halozat', 'foglalt', 'folyamatban'];
 
 // Verziót láncoló műveletek: az azonos csoportú, azonos azonosítójú várakozó mentés a válasz verziójára épül
 // (és az előtte várakozó létrehozás után már nem új).
@@ -42,6 +46,9 @@ export class AppsScriptSync {
     this.utolsoSzinkron = null;
     this._idozito = null;
     this._kuldesFolyik = false;
+    this._akadas = null;              // { ok, probalkozas }, ha a sor eleje nem ment át
+    this._kuldesKezdete = null;
+    this._ujraIdozito = null;
     this._futo = false;
 
     window.addEventListener('online', () => { this.online = true; this._statusz(); this._sorKuldese(); this._kovetkezo(0); });
@@ -100,7 +107,7 @@ export class AppsScriptSync {
   // A visszaadott ígéret a szerver válaszával teljesül; kiesés alatt akkor, amikor végül felment.
   push(valtozas) {
     return new Promise((teljesul, elutasit) => {
-      const elem = { azonosito: Date.now() + '-' + Math.random().toString(36).slice(2), ...valtozas };
+      const elem = { azonosito: Date.now() + '-' + Math.random().toString(36).slice(2), letrehozva: Date.now(), ...valtozas };
       this.sor.push(elem);
       sorIras(this.sor);
       this._varok = this._varok || {};
@@ -117,6 +124,8 @@ export class AppsScriptSync {
     this.sor.forEach(elem => { if (varok[elem.azonosito]) varok[elem.azonosito].elutasit(new Error('A mentés kilépés miatt elmaradt.')); });
     this.sor = [];
     this._varok = {};
+    this._akadas = null;
+    clearTimeout(this._ujraIdozito);
     sorIras(this.sor);
     this._statusz();
   }
@@ -126,6 +135,9 @@ export class AppsScriptSync {
       kampanyId: this.kampanyId,
       online: this.online,
       varakozo: this.sor.length,
+      elso: this.sor.length ? { action: this.sor[0].action, letrehozva: this.sor[0].letrehozva || null } : null,
+      akadas: this.sor.length ? this._akadas : null,
+      kuldesKezdete: this._kuldesKezdete,
       verzio: this.verzio,
       utolsoSzinkron: this.utolsoSzinkron
     };
@@ -174,17 +186,27 @@ export class AppsScriptSync {
   async _sorKuldese() {
     if (this._kuldesFolyik) return;
     this._kuldesFolyik = true;
+    clearTimeout(this._ujraIdozito);
     try {
       while (this.sor.length) {
         const elem = this.sor[0];
         let valasz = null, hiba = null;
         try {
-          valasz = await this.api.hivas(elem.action, elem.adat);
+          this._kuldesKezdete = Date.now();
+          this._statusz();
+          valasz = await this.api.hivas(elem.action, elem.adat, { keres_id: elem.azonosito, korlat: KULDES_KORLAT });
           this.online = true;
         } catch (e) {
-          if (e.kod === 'halozat') { this.online = false; this._statusz(); break; } // marad a sorban, később újra
+          if (UJRAPROBALHATO.includes(e.kod)) { // marad a sorban, később újra
+            if (e.kod === 'halozat') this.online = false;
+            this._akadas = { ok: e.ok || e.kod, probalkozas: (this._akadas ? this._akadas.probalkozas : 0) + 1 };
+            break;
+          }
           hiba = e;
         }
+        if (this.sor[0] !== elem) continue; // közben eldobták (kilépés)
+        this._akadas = null;
+        this._kuldesKezdete = null;
         this.sor.shift();
         sorIras(this.sor);
         const var_ = this._varok && this._varok[elem.azonosito];
@@ -207,7 +229,12 @@ export class AppsScriptSync {
       }
     } finally {
       this._kuldesFolyik = false;
+      this._kuldesKezdete = null;
     }
-    if (this.sor.length && !this.online) setTimeout(() => this._sorKuldese(), 10000);
+    if (this.sor.length) {
+      const n = this._akadas ? this._akadas.probalkozas : 1;
+      this._ujraIdozito = setTimeout(() => this._sorKuldese(), UJRA_KESLELTETES[Math.min(n, UJRA_KESLELTETES.length) - 1]);
+      this._statusz();
+    }
   }
 }

@@ -25,6 +25,15 @@ ellenoriz(jatek.getSheetByName('Karakterek').getLastRow() === 1, 'elsoBeallitas 
 let v = hivas('login', { nev: 'Arnold', jelszo: 'sarkany1' });
 ellenoriz(v.ok && v.elso_belepes && v.felhasznalo.szerep === 'dm', 'legelső belépés DM-et hoz létre', v);
 const dm = v.token;
+
+// ---------- Ismételt küldés (keres_id) ----------
+{
+  const kuld = (keres_id) => JSON.parse(kornyezet.doPost({ postData: { contents: JSON.stringify({ action: 'campaign.create', token: dm, adat: { cim: 'Ismétlés' }, keres_id }) } }).getContent());
+  const elso = kuld('k-1'), masodik = kuld('k-1'), uj = kuld('k-2');
+  ellenoriz(elso.ok && masodik.ok && elso.kampany.id === masodik.kampany.id, 'ugyanaz a keres_id nem fut le kétszer');
+  ellenoriz(uj.ok && uj.kampany.id !== elso.kampany.id, 'új keres_id új művelet');
+  [elso, uj].forEach((x) => { hivas('campaign.update', { id: x.kampany.id, allapot: 'archivált' }, dm); hivas('campaign.delete', { id: x.kampany.id }, dm); });
+}
 ellenoriz(!hivas('login', { nev: 'Valaki', jelszo: 'xxxx' }).ok, 'második ismeretlen belépés nem hoz létre felhasználót');
 
 const anna = hivas('users.admin', { muvelet: 'letrehoz', nev: 'Anna', jelszo: 'anna1', szerep: 'jatekos' }, dm).felhasznalo;

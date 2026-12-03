@@ -85,7 +85,7 @@ function App() {
       ${uzenetek.map((u) => html`<${Uzenet} key=${u.id} tonus=${u.tonus}>${u.szoveg}<//>`)}
     </div>
     ${kilepesKerdes ? html`<${Megerosites} cim="Kilépés" veszelyes=${true}
-      szoveg=${`Még ${sync.status().varakozo} mentés vár feltöltésre, mert nincs kapcsolat a szerverrel. Ha most kilépsz, ezek elvesznek. Ha várhatsz, maradj bent, amíg a kapcsolat visszatér.`}
+      szoveg=${`Még ${sync.status().varakozo} mentés vár feltöltésre. Ha most kilépsz, ezek elvesznek. Ha várhatsz, maradj bent, amíg felmennek.`}
       gomb="Kilépés mentés nélkül" onMegse=${() => setKilepesKerdes(false)}
       onIgen=${() => { setKilepesKerdes(false); sync.elvetes(); kijelentkezes(); }}/>` : null}
   <//>`;

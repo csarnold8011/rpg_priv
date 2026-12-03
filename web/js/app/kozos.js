@@ -279,13 +279,41 @@ export function Megerosites({ cim, szoveg, gomb, veszelyes, onIgen, onMegse }) {
   <//>`;
 }
 
-// Élő kapcsolat állapota a fejlécben.
+// Élő kapcsolat állapota a fejlécben. Ha a mentések elakadnak vagy lassúak, azt is kiírja: mi vár, mióta, miért.
+const MENTES_NEVEK = {
+  'character.save': 'karakter', 'combat.act': 'csatalépés', 'combat.player': 'csatalépés', 'roll.log': 'dobás',
+  'roll.update': 'dobás', 'test.request': 'próbakérés', 'test.close': 'próba lezárása', 'note.save': 'jegyzet',
+  'note.archive': 'jegyzet', 'session.save': 'alkalom', 'world.save': 'világ', 'campaign.frame.save': 'kampánykeret',
+  'link.save': 'kapcsolat', 'link.delete': 'kapcsolat'
+};
+const AKADAS_OKOK = {
+  idotullepes: 'nem jött válasz', rossz_valasz: 'hibás szerverválasz', nincs_net: 'nem érhető el a szerver',
+  foglalt: 'a szerver foglalt', folyamatban: 'a szerver még dolgozik rajta'
+};
+const LASSU_MP = 8;
+
 export function SzinkronJelzo() {
   const { sync } = useApp();
   const [s, setS] = useState(sync.status());
+  const [, setUtem] = useState(0);
   useEffect(() => sync.subscribe((e) => { if (e.tipus === 'statusz') setS(e.statusz); }), [sync]);
+  useEffect(() => {
+    if (!s.varakozo) return undefined;
+    const t = setInterval(() => setUtem((x) => x + 1), 1000); // az eltelt idő frissítése
+    return () => clearInterval(t);
+  }, [s.varakozo > 0]);
   if (!s.kampanyId && !s.varakozo) return null;
   const varo = s.varakozo ? ` · ${s.varakozo} mentés vár` : '';
+  const nev = s.elso ? MENTES_NEVEK[s.elso.action] || 'mentés' : '';
+  const mp = (ido) => Math.max(0, Math.round((Date.now() - ido) / 1000));
+  const kora = s.elso && s.elso.letrehozva ? mp(s.elso.letrehozva) : null;
+  const miota = kora === null ? '' : (kora < 60 ? `, ${kora} mp óta` : `, ${Math.floor(kora / 60)} perce`);
+  if (s.akadas) {
+    return html`<span className="szinkron szinkron--rossz" role="status">⚠ ${s.varakozo} mentés vár · ${nev}: ${AKADAS_OKOK[s.akadas.ok] || 'nem ment át'}${miota} (újrapróbálom)</span>`;
+  }
+  if (s.online && s.kuldesKezdete && mp(s.kuldesKezdete) >= LASSU_MP) {
+    return html`<span className="szinkron szinkron--rossz" role="status">… ${s.varakozo} mentés vár · lassú a szerver (${nev}, ${mp(s.kuldesKezdete)} mp)</span>`;
+  }
   return s.online
     ? html`<span className="szinkron szinkron--jo" role="status">✓ Élő kapcsolat${varo}</span>`
     : html`<span className="szinkron szinkron--rossz" role="status">⚠ Nincs kapcsolat${varo}</span>`;
