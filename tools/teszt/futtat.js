@@ -98,6 +98,16 @@ const dAll = hivas('state.get', { kampany_id: kampany.id }, dm);
 ellenoriz(dAll.dobasok.length === 3 && dAll.kampany.dm_jegyzet !== undefined, 'a DM a rejtett dobást is látja');
 const aAll = hivas('state.get', { kampany_id: kampany.id }, annaT);
 ellenoriz(aAll.kampany.sajat_szerep === 'mester' && aAll.karakterek.every(c => c.adat), 'mesterjátékos minden karaktert teljesen lát');
+// karakter-szintű NJK (7.2): a játékosok és a mesterjátékos nem látják a kampányban, a DM igen; akihez a DM rendelte, az igen
+const gorm = hivas('character.create', { nev: 'Gorm', kampany_id: kampany.id, njk: true }, dm).karakter;
+ellenoriz(!hivas('state.get', { kampany_id: kampany.id }, bencT).karakterek.some(c => c.id === gorm.id)
+  && !hivas('state.get', { kampany_id: kampany.id }, annaT).karakterek.some(c => c.id === gorm.id)
+  && hivas('state.get', { kampany_id: kampany.id }, dm).karakterek.some(c => c.id === gorm.id && c.njk), 'a karakter-szintű NJK-t csak a DM látja a kampányban');
+hivas('character.assign', { karakter_id: gorm.id, jatekos_id: bence.id }, dm);
+ellenoriz(hivas('state.get', { kampany_id: kampany.id }, bencT).karakterek.some(c => c.id === gorm.id && c.njk), 'akihez a DM rendelte, az látja (NJK jellel)');
+hivas('campaign.removeCharacter', { kampany_id: kampany.id, karakter_id: gorm.id }, dm);
+hivas('character.archive', { id: gorm.id, aktiv: false }, dm);
+ellenoriz(hivas('character.delete', { id: gorm.id }, dm).ok, 'a próba NJK törölhető');
 
 hivas('share.send', { kampany_id: kampany.id, cimzett: pottom.id, tipus: 'level', cim: 'Titkos levél' }, dm);
 hivas('share.send', { kampany_id: kampany.id, cimzett: 'mindenki', tipus: 'kep', cim: 'Térkép' }, dm);

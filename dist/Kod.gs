@@ -4278,6 +4278,8 @@ function allapotLekerese_(a, felh) {
   const karakterek = kapcsolatok.map(function (x) {
     const kar = k.karakterek.find(function (c) { return c.id === x.karakter_id; });
     if (!kar || !igaz_(kar.aktiv)) return null; // archivált karakter nem látszik a kampányban
+    // a karakter-szintű NJK-t (7.2) a játékosok nem látják (a mesterjátékos sem), csak ha épp őhozzá rendelte a DM
+    if (szerep !== 'dm' && igaz_rejtett_(kar.njk) && !(kar.jatekos_id && kar.jatekos_id === felh.u)) return null;
     const irhato = karakterIrhato_(felh, kar, k);
     const o = irhato ? karakterTeljes_(kar, k, felh) : {
       // a csapattársakról csak a névsor látszik
