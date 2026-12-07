@@ -14,7 +14,8 @@ import { useLapok } from './probakeres.js';
 import { dobas } from '../karakter/varazslo.js';
 import * as P from '../karakter/pihenes.js';
 
-const aktivKarakter = (c) => !c.kampany_allapot || c.kampany_allapot === 'aktív';
+// a kampány aktív hőse; a karakter-szintű NJK (`njk`, 7.2) nem hős, az NJK-k között szerepel
+const aktivKarakter = (c) => !c.njk && (!c.kampany_allapot || c.kampany_allapot === 'aktív');
 const ido = (iso) => { const d = new Date(iso); return iso && !isNaN(d) ? d.toLocaleString('hu-HU', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''; };
 const elojeles = (n) => (n > 0 ? '+' : n < 0 ? '−' : '±') + Math.abs(n);
 export const sulyosBe = (kampany) => !!(kampany && Array.isArray(kampany.valasztott_szabalyok) && kampany.valasztott_szabalyok.includes('sulyos_sebek'));

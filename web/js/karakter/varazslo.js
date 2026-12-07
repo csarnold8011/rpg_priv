@@ -325,6 +325,26 @@ export function tarsadalmiOsztaly(adat, ix) {
 
 // A felszerelés újraszámolása a döntésekből: kezdő csomag + választott fegyverek + vásárlások,
 // a pénz a kezdőpénzből a vásárlások árával csökkentve. A korábbi „felszerelve” jelek megmaradnak.
+// Csomagos tárgy (7.1): a szabályadat neve csomagot jelöl, például „Arrows (20)”, „Nyílvessző (20)”, „Candle (2)”.
+// A leltár darabban számol: a kezdő csomag, a vétel és az eladás egysége egy csomag (a lista ára is erre szól),
+// a kézi tétel (`darabban: true`, „Tárgy hozzáadása”, −1 és +1) darab. Visszaad: a csomag mérete (alapból 1).
+const CSOMAG_MINTA = /\(\s*(\d{1,4})\s*(?:db|darab|pcs\.?)?\s*\)\s*$/i;
+export function csomagMeret(ixVagyLapok, id) {
+  if (!id || String(id).includes('~') || String(id).startsWith('sajat:')) return 1;
+  const ix = ixVagyLapok && typeof ixVagyLapok.elem === 'function' ? ixVagyLapok : index(ixVagyLapok);
+  const e = ix.elem(targyLap(id), id);
+  if (!e) return 1;
+  for (const nev of [e.nev_en, e.nev_hu]) {
+    const m = CSOMAG_MINTA.exec(String(nev || ''));
+    if (m && Number(m[1]) > 1) return Number(m[1]);
+  }
+  return 1;
+}
+// Egy játék közbeni tétel tárgyváltozása darabban.
+export function tetelDarab(ix, t, x) {
+  return szam(x.db) * (t.darabban || x.darabban ? 1 : csomagMeret(ix, x.id));
+}
+
 export function felszerelesFrissit(adat, lapok) {
   const ix = index(lapok);
   const f = adat.felszereles;
@@ -333,13 +353,14 @@ export function felszerelesFrissit(adat, lapok) {
   const talentumok = kapottIdk(adat, 'talentum');
   const cs = adat.osztaly ? kezdoCsomag(lapok, adat.osztaly, f.kezdo_fegyverek, talentumok) : { targyak: [] };
   const regi = new Map((f.targyak || []).map((t) => [t.id, t]));
-  const targyak = cs.targyak.map((t) => ({ ...t, felszerelve: regi.has(t.id) ? !!regi.get(t.id).felszerelve : t.felszerelve }));
+  const targyak = cs.targyak.map((t) => ({ ...t, db: (t.db || 1) * csomagMeret(ix, t.id), felszerelve: regi.has(t.id) ? !!regi.get(t.id).felszerelve : t.felszerelve }));
   let kolt = 0;
   f.vasarolt.forEach((v) => {
     kolt += (arRez(ix.elem(targyLap(v.id), v.id)) || 0) * (v.db || 1);
+    const n = (v.db || 1) * csomagMeret(ix, v.id);
     const meglevo = targyak.find((t) => t.id === v.id);
-    if (meglevo) meglevo.db += v.db || 1;
-    else targyak.push({ id: v.id, db: v.db || 1, felszerelve: regi.has(v.id) ? !!regi.get(v.id).felszerelve : false });
+    if (meglevo) meglevo.db += n;
+    else targyak.push({ id: v.id, db: n, felszerelve: regi.has(v.id) ? !!regi.get(v.id).felszerelve : false });
   });
   // Játék közbeni tételek (leltar.js): vétel, eladás, pénzmozgás, talált vagy elvesztett tárgy.
   let jatekPenz = 0;
@@ -347,12 +368,14 @@ export function felszerelesFrissit(adat, lapok) {
     jatekPenz += szam(t.penz);
     const valtozasok = Array.isArray(t.targyak) ? t.targyak : (t.targy && t.db ? [{ id: t.targy, nev: t.nev, db: szam(t.db) }] : []);
     valtozasok.forEach((x) => {
+      const n = tetelDarab(ix, t, x);
       const meglevo = targyak.find((y) => y.id === x.id);
-      if (meglevo) meglevo.db += szam(x.db);
-      else if (szam(x.db) > 0) targyak.push({ id: x.id, db: szam(x.db), felszerelve: regi.has(x.id) ? !!regi.get(x.id).felszerelve : false, ...(x.nev ? { nev: x.nev } : {}) });
+      if (meglevo) meglevo.db += n;
+      else if (n > 0) targyak.push({ id: x.id, db: n, felszerelve: regi.has(x.id) ? !!regi.get(x.id).felszerelve : false, ...(x.nev ? { nev: x.nev } : {}) });
     });
   });
-  f.targyak = targyak.filter((t) => t.db > 0);
+  // a 0-ra fogyott tétel kikerül (a napló megőrzi); a csomagos tárgynál a csomag mérete is (a vételhez, eladáshoz)
+  f.targyak = targyak.filter((t) => t.db > 0).map((t) => { const cs = csomagMeret(ix, t.id); return cs > 1 ? { ...t, csomag: cs } : t; });
   const osztaly = tarsadalmiOsztaly(adat, ix);
   const kezdo = osztaly && f.penz_dobas !== null && f.penz_dobas !== undefined ? kezdoPenzRez(osztaly, f.penz_dobas, ix) : null;
   f.kezdo_penz_rez = kezdo;

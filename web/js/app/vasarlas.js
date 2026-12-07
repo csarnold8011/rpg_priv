@@ -15,7 +15,8 @@ import { index } from '../karakter/szabalyindex.js';
 const lapokBol = (szabalyok) => (szabalyok && szabalyok.adat && szabalyok.adat.lapok) || {};
 const ido = (iso) => { const d = new Date(iso); return iso && !isNaN(d) ? d.toLocaleString('hu-HU', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''; };
 const elojeles = (rez) => (rez > 0 ? '+' : rez < 0 ? '−' : '') + penzSzoveg(Math.abs(rez));
-const aktivKarakter = (c) => !c.kampany_allapot || c.kampany_allapot === 'aktív';
+// a kampány aktív hőse; a karakter-szintű NJK (`njk`, 7.2) nem hős, az NJK-k között szerepel
+const aktivKarakter = (c) => !c.njk && (!c.kampany_allapot || c.kampany_allapot === 'aktív');
 
 // A bolt hívásai, a válasz beírása a tárolt kampányállapotba (a következő változásfigyelés úgyis hozza).
 export function useBoltok(allapot) {

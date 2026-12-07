@@ -18,7 +18,8 @@ import { JutalomKotes } from './epito_jutalom.js';
 
 const PONT = { kesz: ['kaland__pont kaland__pont--kesz', '✓'], resz: ['kaland__pont kaland__pont--resz', '…'], ures: ['kaland__pont', ''] };
 const lapokBol = (szabalyok) => (szabalyok && szabalyok.adat && szabalyok.adat.lapok) || {};
-const aktivKarakter = (c) => !c.kampany_allapot || c.kampany_allapot === 'aktív';
+// a kampány aktív hőse; a karakter-szintű NJK (`njk`, 7.2) nem hős, az NJK-k között szerepel
+const aktivKarakter = (c) => !c.njk && (!c.kampany_allapot || c.kampany_allapot === 'aktív');
 
 function LepesPanel({ lepes, allapot, children, actions }) {
   const l = JL.JELENET_LEPESEK[lepes];

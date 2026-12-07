@@ -17,7 +17,8 @@ const lapokBol = (szabalyok) => (szabalyok && szabalyok.adat && szabalyok.adat.l
 const fenyegetesTonus = (f) => ({ 'Mérsékelt': 'accent', 'Komoly': 'warning', 'Súlyos': 'danger', 'Legendás': 'dragon' }[f]);
 const ALLAPOT_NEV = { 'előkészítés': 'Előkészítés', 'kész': 'Kész', 'lefutott': 'Lefutott' };
 const ALLAPOT_TONUS = { 'kész': 'success', 'lefutott': undefined };
-const aktivKarakter = (c) => !c.kampany_allapot || c.kampany_allapot === 'aktív';
+// a kampány aktív hőse; a karakter-szintű NJK (`njk`, 7.2) nem hős, az NJK-k között szerepel
+const aktivKarakter = (c) => !c.njk && (!c.kampany_allapot || c.kampany_allapot === 'aktív');
 const futoKampany = (k) => k.allapot !== 'lezárva' && k.allapot !== 'archivált';
 
 // A nehézségbecslés környezete a kampány állapotából és a szabályadatból.
@@ -383,6 +384,8 @@ export function HozzaadasPanel({ o, setO, allapot, lapok, tar }) {
   const bentKarakter = new Set(o.resztvevok.filter((r) => r.forras.tipus === 'karakter').map((r) => r.forras.id));
   const karakterek = (allapot.karakterek || []).filter(aktivKarakter);
   const bentNjk = new Set(o.resztvevok.filter((r) => r.forras.tipus === 'njk').map((r) => r.forras.id));
+  // karakter-szintű NJK (7.2): a karakterlapból számolt értékekkel, mint a hősök (csak a kampányhoz rendelt)
+  const karakterNjkk = (allapot.karakterek || []).filter((c) => c.njk && (!c.kampany_allapot || c.kampany_allapot === 'aktív'));
   const njkSor = (n) => html`<li key=${n.id} className="sorlista__sor">
     <span className="nevsor"><${KarakterKep} kep=${n.kep} nev=${n.nev}/><span>${n.nev}<br/><span className="halvany kicsi">${[n.fenyegetes, n.fajta === 'koveto' ? 'követő' : n.fajta === 'rovid' ? 'rövid NJK' : ''].filter(Boolean).join(' · ')}${bentNjk.has(n.id) ? ' · már benne' : ''}</span></span></span>
     <${K.Button} size="sm" onClick=${() => hozzaad({ tipus: 'njk', id: n.id, nev: n.nev })}>Hozzáadás<//>
@@ -416,6 +419,11 @@ export function HozzaadasPanel({ o, setO, allapot, lapok, tar }) {
       ${ful === 'njk' ? html`<div className="verem">
         <p className="cimke" style=${{ margin: 0 }}>A kampány NJK-i</p>
         ${kampanyNjkk.filter(illik).length ? html`<ul className="sorlista">${kampanyNjkk.filter(illik).map(njkSor)}</ul>` : html`<p className="halvany kicsi">Nincs.</p>`}
+        ${karakterNjkk.filter(illik).length ? html`<p className="cimke" style=${{ margin: 0 }}>Karakter-szintű NJK-k</p>
+        <ul className="sorlista">${karakterNjkk.filter(illik).map((c) => html`<li key=${c.id} className="sorlista__sor">
+          <span className="nevsor"><${KarakterKep} kep=${c.kep} nev=${c.nev}/><span>${c.nev}<br/><span className="halvany kicsi">${[c.szint ? c.szint + '. szint' : '', 'karakterlapból', bentKarakter.has(c.id) ? 'már benne' : ''].filter(Boolean).join(' · ')}</span></span></span>
+          <${K.Button} size="sm" disabled=${bentKarakter.has(c.id)} onClick=${() => hozzaad({ tipus: 'karakter', id: c.id, nev: c.nev })}>Hozzáadás<//>
+        </li>`)}</ul>` : null}
         <p className="cimke" style=${{ margin: 0 }}>Az NJK-tár többi eleme</p>
         ${tobbiNjk.filter(illik).length ? html`<ul className="sorlista osszecsapas__talalatok">${tobbiNjk.filter(illik).map(njkSor)}</ul>` : html`<p className="halvany kicsi">Nincs.</p>`}
         <p className="halvany kicsi">Az NJK-tárból hozzáadott NJK nem kerül magától a kampányba; a kampány NJK paneljén rendelheted hozzá.</p>

@@ -33,7 +33,8 @@ import * as JU from '../kampany/jutalom.js';
 import { penzSzoveg } from '../karakter/varazslo.js';
 
 const lapokBol = (szabalyok) => (szabalyok && szabalyok.adat && szabalyok.adat.lapok) || {};
-const aktivKarakter = (c) => !c.kampany_allapot || c.kampany_allapot === 'aktív';
+// a kampány aktív hőse; a karakter-szintű NJK (`njk`, 7.2) nem hős, az NJK-k között szerepel
+const aktivKarakter = (c) => !c.njk && (!c.kampany_allapot || c.kampany_allapot === 'aktív');
 const van = (x) => !!String(x === null || x === undefined ? '' : x).trim();
 const ora = (iso) => { const d = new Date(iso); return iso && !isNaN(d) ? d.toLocaleTimeString('hu-HU', { hour: '2-digit', minute: '2-digit' }) : ''; };
 const naploUt = (kampanyId, alkalomId) => '/dm/kampany/' + kampanyId + '/naplo' + (alkalomId ? '/' + alkalomId : '');

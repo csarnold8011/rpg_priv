@@ -211,7 +211,7 @@ function Attekintes() {
         <${K.Panel} title="Csapat">
           <dl className="ertekek">
             <div><dt>Felhasználó</dt><dd>${dm.betoltve ? dm.felhasznalok.length : '…'}</dd></div>
-            <div><dt>Karakter</dt><dd>${dm.betoltve ? dm.karakterek.length : '…'}</dd></div>
+            <div><dt>Karakter</dt><dd>${dm.betoltve ? dm.karakterek.filter((c) => !c.njk).length : '…'}</dd></div>
             <div><dt>Kampány</dt><dd>${dm.betoltve ? dm.kampanyok.length : '…'}</dd></div>
           </dl>
           <div className="gombsor">
@@ -381,16 +381,11 @@ function CsapatPanel({ allapot, frissit }) {
   });
 
   const [xpAblak, setXpAblak] = useState(false);
-  const aktivak = allapot.karakterek.filter((c) => !c.kampany_allapot || c.kampany_allapot === 'aktív');
-  return html`<${K.Panel} title="Csapat" actions=${aktivak.length ? html`<${K.Button} size="sm" variant="secondary" onClick=${() => setXpAblak(true)}>XP kiosztása<//>` : null}>
-    ${xpAblak ? html`<${XpKiosztas} karakterek=${aktivak.map((c) => ({ id: c.id, nev: c.nev, xp: c.xp || 0, szint: Number(c.szint) || 1 }))} kampanyId=${kampanyId}
-      onBezar=${() => setXpAblak(false)} onKesz=${() => { setXpAblak(false); frissit(); }}/>` : null}
-    ${allapot.karakterek.length ? html`<ul className="sorlista">
-      ${allapot.karakterek.map((c) => html`<li key=${c.id} className="sorlista__sor">
+  const csapatSor = (c) => html`<li key=${c.id} className="sorlista__sor">
         <div className="nevsor">
           <${KarakterKep} kep=${c.kep} nev=${c.nev}/>
           <div>
-            <a className="sorlista__nev" href=${'#/dm/karakter/' + c.id}>${c.nev}</a>
+            <a className="sorlista__nev" href=${'#/dm/karakter/' + c.id}>${c.nev}</a>${c.njk ? html` <${K.Badge} tone="accent">NJK<//>` : null}
             <${KarakterFejlec} karakter=${c} jatekosNev=${dm.felhasznaloNev(c.jatekos_id)}/>
             ${c.xp !== undefined ? html`<span className="halvany kicsi">${c.xp} XP</span>` : null}
           </div>
@@ -402,13 +397,20 @@ function CsapatPanel({ allapot, frissit }) {
           </select>
           <${K.Button} variant="quiet" size="sm" onClick=${() => setKivesz(c)}>Kivétel<//>
         </div>
-      </li>`)}
-    </ul>` : html`<p className="halvany">Még nincs karakter a kampányban.</p>`}
+      </li>`;
+  const aktivak = allapot.karakterek.filter((c) => !c.njk && (!c.kampany_allapot || c.kampany_allapot === 'aktív'));
+  const hosok = allapot.karakterek.filter((c) => !c.njk);
+  const njkk = allapot.karakterek.filter((c) => c.njk);
+  return html`<${K.Panel} title="Csapat" actions=${aktivak.length ? html`<${K.Button} size="sm" variant="secondary" onClick=${() => setXpAblak(true)}>XP kiosztása<//>` : null}>
+    ${xpAblak ? html`<${XpKiosztas} karakterek=${aktivak.map((c) => ({ id: c.id, nev: c.nev, xp: c.xp || 0, szint: Number(c.szint) || 1 }))} kampanyId=${kampanyId}
+      onBezar=${() => setXpAblak(false)} onKesz=${() => { setXpAblak(false); frissit(); }}/>` : null}
+    ${hosok.length ? html`<ul className="sorlista">${hosok.map(csapatSor)}</ul>` : html`<p className="halvany">Még nincs hős a kampányban.</p>`}
+    ${njkk.length ? html`<p className="cimke">Karakter-szintű NJK-k</p><ul className="sorlista">${njkk.map(csapatSor)}</ul>` : null}
     <${K.Divider} ornament=${false}/>
     <${UjKampanyKarakter} kampanyId=${kampanyId} onLetrejott=${(c) => { dm.karakterFrissit(c); dm.karakterKampany(c.id, kampanyId, true); navigal('/dm/karakter/' + c.id + '/keszites'); }}/>
     <div className="sorban">
       <${Valaszto} label="Karakter hozzáadása" value=${ujKarakter} onChange=${setUjKarakter} ures="Válassz…"
-        opciok=${szabad.map((c) => ({ value: c.id, label: c.nev + (c.jatekos_id ? ' (' + dm.felhasznaloNev(c.jatekos_id) + ')' : '') }))}/>
+        opciok=${szabad.map((c) => ({ value: c.id, label: c.nev + (c.njk ? ' (NJK)' : '') + (c.jatekos_id ? ' (' + dm.felhasznaloNev(c.jatekos_id) + ')' : '') }))}/>
       <${K.Button} disabled=${fut || !ujKarakter} onClick=${hozzaad}>Hozzáadás<//>
     </div>
     ${masholAktiv(szabad.find((c) => c.id === ujKarakter)).length ? html`<${Uzenet} tonus="warning">
@@ -499,8 +501,10 @@ function KarakterekOldal() {
   const kampanyCim = (id) => { const k = dm.kampanyok.find((x) => x.id === id); return k ? k.cim : ''; };
   const [archivaltak, setArchivaltak] = useState(false);
   const szo = kereses.trim().toLowerCase();
-  const archivDb = dm.karakterek.filter((c) => !c.aktiv).length;
-  const lista = dm.karakterek.filter((c) => (archivaltak || c.aktiv) &&
+  const hosok = dm.karakterek.filter((c) => !c.njk);
+  const njkDb = dm.karakterek.filter((c) => c.njk && c.aktiv).length;
+  const archivDb = hosok.filter((c) => !c.aktiv).length;
+  const lista = hosok.filter((c) => (archivaltak || c.aktiv) &&
     (!szo || [c.nev, dm.felhasznaloNev(c.jatekos_id)].join(' ').toLowerCase().includes(szo)));
   return html`<div>
     <${Oldalfej} cim="Karakterek">
@@ -509,11 +513,12 @@ function KarakterekOldal() {
     <${K.Panel}>
       <div className="szuro"><${K.TextField} label="Keresés" placeholder="Karakter vagy játékos neve" value=${kereses} onChange=${(e) => setKereses(e.target.value)}/></div>
       ${archivDb ? html`<${Jelolo} checked=${archivaltak} onChange=${setArchivaltak}>Archivált karakterek mutatása (${archivDb})<//>` : null}
-      ${!dm.betoltve ? html`<${Betoltes}/>` : !lista.length ? html`<p className="halvany">${dm.karakterek.length ? 'Nincs találat.' : 'Még nincs karakter.'}</p>` : html`
+      ${njkDb ? html`<p className="halvany kicsi">A karakterkészítővel készült NJK-k (${njkDb}) az <a href="#/dm/njk">NJK-tárban</a> vannak.</p>` : null}
+      ${!dm.betoltve ? html`<${Betoltes}/>` : !lista.length ? html`<p className="halvany">${hosok.length ? 'Nincs találat.' : 'Még nincs karakter.'}</p>` : html`
       <div className="tablazat-keret"><table className="tablazat">
         <thead><tr><th>Név</th><th>Faj és osztály</th><th>Játékos</th><th>Kampányok</th></tr></thead>
         <tbody>${lista.map((c) => html`<tr key=${c.id} className=${c.aktiv ? '' : 'tablazat__sor--halvany'}>
-          <td><span className="nevsor"><${KarakterKep} kep=${c.kep} nev=${c.nev}/><a href=${'#/dm/karakter/' + c.id}>${c.nev}</a>${c.njk ? html` <${K.Badge} tone="accent">NJK<//>` : null}${c.aktiv ? null : html` <${K.Badge}>Archivált<//>`}</span></td>
+          <td><span className="nevsor"><${KarakterKep} kep=${c.kep} nev=${c.nev}/><a href=${'#/dm/karakter/' + c.id}>${c.nev}</a>${c.aktiv ? null : html` <${K.Badge}>Archivált<//>`}</span></td>
           <td><${KarakterFejlec} karakter=${c}/></td>
           <td>${c.jatekos_id ? dm.felhasznaloNev(c.jatekos_id) : html`<span className="halvany">nincs</span>`}</td>
           <td>${(c.kampanyok || []).map(kampanyCim).filter(Boolean).join(', ') || html`<span className="halvany">nincs</span>`}</td>
@@ -562,8 +567,9 @@ function KarakterOldal({ id }) {
   const valtozott = (uj) => { lekeres.beallit((c) => ({ ...c, ...uj })); dm.karakterFrissit({ ...lekeres.adat, ...uj }); };
   return html`<div>
     <${HibaVagyBetoltes} lekeres=${lekeres}>${(c) => html`
-      <${Oldalfej} cim=${c.nev} vissza=${['#/dm/karakterek', 'Karakterek']}>
-        ${c.njk ? html`<${K.Badge} tone="accent">NJK<//>` : null}
+      <${Oldalfej} cim=${c.nev} vissza=${c.njk ? ['#/dm/njk', 'NJK-tár'] : ['#/dm/karakterek', 'Karakterek']}>
+        ${c.njk ? html`<${K.Badge} tone="accent">Karakter-szintű NJK<//>` : null}
+        <${NjkAtalakitoGomb} karakter=${c} valtozott=${valtozott}/>
         ${c.aktiv === false ? html`<${K.Badge} tone="warning">⚠ Archivált<//>` : null}
       <//>
       <${KarakterLap} karakter=${c} beallitKarakter=${lekeres.beallit} alap=${'/dm/karakter/' + c.id} onValtozott=${(x) => dm.karakterFrissit(x)}/>
@@ -577,6 +583,27 @@ function KarakterOldal({ id }) {
       </details>`}
     <//>
   </div>`;
+}
+
+// Hőssé alakítás a karakter-szintű NJK lapján, NJK-vá alakítás a hősén (7.2; character.npc, megerősítéssel).
+// A karakter adata nem változik, csak a jelző: a hős listák és az NJK-tár közt vált.
+export function NjkAtalakitoGomb({ karakter, valtozott, meret = 'sm' }) {
+  const { api } = useApp();
+  const dm = useDm();
+  const [kerdes, setKerdes] = useState(false);
+  const [fut, indit] = useMuvelet();
+  const njk = !!karakter.njk;
+  const valt = () => indit(async () => {
+    const v = await api.hivas('character.npc', { id: karakter.id, njk: !njk });
+    dm.karakterFrissit(v.karakter);
+    if (valtozott) valtozott(v.karakter);
+  }, njk ? karakter.nev + ' hős lett.' : karakter.nev + ' karakter-szintű NJK lett (az NJK-tárban).');
+  return html`<${K.Button} size=${meret} variant="secondary" disabled=${fut} onClick=${() => setKerdes(true)}>${njk ? 'Hőssé alakítás' : 'NJK-vá alakítás'}<//>
+    ${kerdes ? html`<${Megerosites} cim=${njk ? 'Hőssé alakítás' : 'NJK-vá alakítás'} gomb=${njk ? 'Hőssé alakítom' : 'NJK-vá alakítom'}
+      szoveg=${njk
+        ? karakter.nev + ' a hősök közé kerül: megjelenik a kampány csapatában, az XP-kiosztásban, a pihenésnél és a boltban. A karakterlapja nem változik.'
+        : karakter.nev + ' az NJK-tárba kerül, karakter-szintű NJK-ként: a hősök listáiból kimarad, csatában az NJK-k között választható. A karakterlapja és a szintlépés megmarad.'}
+      onMegse=${() => setKerdes(false)} onIgen=${() => { setKerdes(false); valt(); }}/>` : null}`;
 }
 
 function KarakterArchivPanel({ karakter, valtozott }) {

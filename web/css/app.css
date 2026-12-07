@@ -1082,3 +1082,6 @@ a.kisgomb { text-decoration: none; }
 .pihenes-sor__dobas { display: flex; flex-direction: column; gap: var(--space-1); }
 .pihenes-blokk .esemenylista { font-size: 14px; line-height: 20px; }
 .pihenes-blokk--csapat { border-top: 1px solid var(--line); padding-top: var(--space-3); }
+
+/* 7.1 darabos tárgyak: a darabszám álló számjegyekkel a leltársoron */
+.darabszam { font-variant-numeric: tabular-nums lining-nums; white-space: nowrap; }

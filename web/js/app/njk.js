@@ -86,8 +86,19 @@ export function NjkTarOldal({ azon, Oldalfej, dm }) {
   });
   const torol = (id) => lista.beallit((l) => (l || []).filter((x) => x.id !== id));
   const archivDb = osszes.filter((n) => n.aktiv === false).length;
+  // karakter-szintű NJK-k (7.2): a Karakterkészítővel készült, `njk` jelzős karakterek; a kiválasztás a karakterlapjukra visz
+  const [atalakit, setAtalakit] = useState(false);
+  const karakterNjkk = useMemo(() => {
+    const sz = szoveg.trim().toLowerCase();
+    if (fajta || szint || (szerep && szerep !== 'karakter')) return [];
+    return dm.karakterek.filter((c) => c.njk && (archivalt || c.aktiv !== false)
+      && (!sz || String(c.nev || '').toLowerCase().includes(sz))
+      && (!kampany || (kampany === '_nincs' ? !(c.kampanyok || []).length : (c.kampanyok || []).includes(kampany))));
+  }, [dm.karakterek, szoveg, fajta, szint, szerep, kampany, archivalt]);
+  const csakKarakter = szerep === 'karakter';
 
   const fej = html`<${Oldalfej} cim=${azon ? 'NJK' : 'NJK-tár'} vissza=${azon ? ['#/dm/njk', 'NJK-tár'] : undefined}>
+    ${azon ? null : html`<${K.Button} variant="secondary" onClick=${() => setAtalakit(true)}>NJK-vá alakítás<//>`}
     <${K.Button} variant=${azon ? 'secondary' : 'primary'} onClick=${() => setUj(true)} icon=${html`<${Ikon} nev="plusz" meret=${20}/>`}>Új NJK<//>
   <//>`;
   if (azon) {
@@ -110,7 +121,7 @@ export function NjkTarOldal({ azon, Oldalfej, dm }) {
               <${Valaszto} label="Szint" value=${szint} onChange=${setSzint} ures="mind"
                 opciok=${Object.entries(SZ.SZINTEK).map(([k, x]) => ({ value: k, label: k === 'szabad' ? 'kampány (szabad)' : x.toLowerCase() }))}/>
               <${Valaszto} label="Szerep" value=${szerep} onChange=${setSzerep} ures="mind"
-                opciok=${[{ value: '_nincs', label: 'szerep nélkül' }].concat(Object.entries(SZ.SZEREPEK).map(([k, x]) => ({ value: k, label: x.nev })))}/>
+                opciok=${[{ value: '_nincs', label: 'szerep nélkül' }, { value: 'karakter', label: 'karakter-szintű' }].concat(Object.entries(SZ.SZEREPEK).map(([k, x]) => ({ value: k, label: x.nev })))}/>
             </div>
             <div className="sorban">
               <${Valaszto} label="Fajta" value=${fajta} onChange=${setFajta} ures="mind"
@@ -119,14 +130,22 @@ export function NjkTarOldal({ azon, Oldalfej, dm }) {
                 opciok=${[{ value: '_nincs', label: 'kampány nélkül' }].concat(dm.kampanyok.map((k) => ({ value: k.id, label: k.cim })))}/>
             </div>
             ${archivDb ? html`<${Jelolo} checked=${archivalt} onChange=${setArchivalt}>Archiváltak is (${archivDb})<//>` : null}
-            <p className="halvany kicsi">${szurt.length} / ${osszes.filter((n) => archivalt || n.aktiv !== false).length} NJK</p>
+            <p className="halvany kicsi">${(csakKarakter ? 0 : szurt.length) + karakterNjkk.length} / ${osszes.filter((n) => archivalt || n.aktiv !== false).length + dm.karakterek.filter((c) => c.njk && (archivalt || c.aktiv !== false)).length} NJK</p>
           </div>
         <//>
       </div>
       <div>
         ${lista.hiba && !lista.adat ? html`<${Uzenet}>${lista.hiba.message}<//>` : !lista.adat ? html`<${Betoltes}/>` : html`
         <ul className="sorlista bestiarium__talalatok" aria-label="NJK-k">
-          ${szurt.map((n) => html`<li key=${n.id} className=${'sorlista__sor' + (n.aktiv === false ? ' tablazat__sor--halvany' : '')}>
+          ${karakterNjkk.map((c) => html`<li key=${c.id} className=${'sorlista__sor' + (c.aktiv === false ? ' tablazat__sor--halvany' : '')}>
+            <a className="sorgomb-teljes" href=${'#/dm/karakter/' + c.id}>
+              <span className="nevsor"><${KarakterKep} kep=${c.kep} nev=${c.nev}/>
+                <span><strong>${c.nev}</strong> <${K.Badge} tone="accent">Karakter-szintű<//>${c.aktiv === false ? html` <${K.Badge}>Archivált<//>` : null}<br/>
+                <span className="halvany kicsi">${[c.szint ? c.szint + '. szint' : '', c.keszites === 'piszkozat' ? 'piszkozat' : '', c.jatekos_id ? 'viszi: ' + dm.felhasznaloNev(c.jatekos_id) : '',
+                  (c.kampanyok || []).map(kampanyCim).filter(Boolean).join(', ')].filter(Boolean).join(' · ')}</span></span></span>
+            </a>
+          </li>`)}
+          ${(csakKarakter ? [] : szurt).map((n) => html`<li key=${n.id} className=${'sorlista__sor' + (n.aktiv === false ? ' tablazat__sor--halvany' : '')}>
             <a className="sorgomb-teljes" href=${'#/dm/njk/' + n.id}>
               <span className="nevsor"><${KarakterKep} kep=${n.kep} nev=${n.nev}/>
                 <span><strong>${n.nev}</strong> ${N.njkSzintje(n) !== 'szabad' ? html`<${K.Badge} tone=${N.njkSzintje(n) === 'vilag' ? 'accent' : 'neutral'}>${SZ.SZINTEK[N.njkSzintje(n)]}<//>` : null}
@@ -135,13 +154,41 @@ export function NjkTarOldal({ azon, Oldalfej, dm }) {
                   (n.kampanyok || []).map(kampanyCim).filter(Boolean).join(', '), n.alap_id ? '↳ ' + (nevSzerint(n.alap_id) || 'alap') : ''].filter(Boolean).join(' · ')}</span></span></span>
             </a>
           </li>`)}
-          ${!szurt.length ? html`<li className="sorlista__sor halvany">${osszes.length ? 'Nincs találat.' : 'Még nincs NJK. Hozz létre egyet, vagy másold a Bestiáriumból.'}</li>` : null}
+          ${!(csakKarakter ? 0 : szurt.length) && !karakterNjkk.length ? html`<li className="sorlista__sor halvany">${osszes.length ? 'Nincs találat.' : 'Még nincs NJK. Hozz létre egyet, vagy másold a Bestiáriumból.'}</li>` : null}
         </ul>`}
       </div>
     </div>
     ${uj ? html`<${UjNjkParbeszed} dm=${dm} onBezar=${() => setUj(false)}
       onLetrejott=${(n) => { setUj(false); frissit(n); navigal('/dm/njk/' + n.id); }}/>` : null}
+    ${atalakit ? html`<${NjkkaAlakitas} dm=${dm} onBezar=${() => setAtalakit(false)}/>` : null}
   </div>`;
+}
+
+// Hős NJK-vá alakítása az NJK-tárból (7.2): a karakter `njk` jelzőt kap (character.npc), a lapja nem változik.
+function NjkkaAlakitas({ dm, onBezar }) {
+  const { api } = useApp();
+  const [valasztott, setValasztott] = useState('');
+  const [kerdes, setKerdes] = useState(false);
+  const [fut, indit] = useMuvelet();
+  const hosok = dm.karakterek.filter((c) => !c.njk && c.aktiv !== false);
+  const c = hosok.find((x) => x.id === valasztott);
+  const alakit = () => indit(async () => {
+    const v = await api.hivas('character.npc', { id: c.id, njk: true });
+    dm.karakterFrissit(v.karakter);
+    onBezar();
+  }, c ? c.nev + ' karakter-szintű NJK lett.' : '');
+  return html`<${Parbeszed} cim="Hős NJK-vá alakítása" onBezar=${onBezar} lab=${html`
+    <${K.Button} variant="quiet" onClick=${onBezar}>Mégse<//>
+    <${K.Button} variant="primary" disabled=${fut || !c} onClick=${() => setKerdes(true)}>NJK-vá alakítás<//>`}>
+    <div className="verem">
+      <p className="sugo">A karakter az NJK-tárba kerül karakter-szintű NJK-ként: a hősök listáiból (csapat, XP, pihenés, bolt) kimarad, csatában az NJK-k között választható. A karakterlap, a karakterkészítő és a szintlépés megmarad, és a lapján visszaalakítható hőssé.</p>
+      <${Valaszto} label="Melyik hős" value=${valasztott} onChange=${setValasztott} ures="Válassz…"
+        opciok=${hosok.map((x) => ({ value: x.id, label: x.nev + (x.jatekos_id ? ' (' + dm.felhasznaloNev(x.jatekos_id) + ')' : '') }))}/>
+    </div>
+    ${kerdes && c ? html`<${Megerosites} cim="NJK-vá alakítás" gomb="NJK-vá alakítom"
+      szoveg=${c.nev + ' karakter-szintű NJK lesz. Később a karakterlapján visszaalakíthatod hőssé.'}
+      onMegse=${() => setKerdes(false)} onIgen=${() => { setKerdes(false); alakit(); }}/>` : null}
+  <//>`;
 }
 
 // ================= Új NJK =================

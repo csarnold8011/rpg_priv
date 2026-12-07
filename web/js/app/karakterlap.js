@@ -393,6 +393,7 @@ function EladasAblak({ ix, lapok, targy, valtoztat, onBezar }) {
     <${K.Button} variant="quiet" onClick=${onBezar}>Mégse<//>
     <${K.Button} variant="primary" onClick=${() => { valtoztat((a) => L.eladas(a, lapok, targy.id, 1, penzRezben(ar), targy.nev)); onBezar(); }}>Eladás<//>`}>
     <div className="verem">
+      ${L.csomagMeret(lapok, targy.id) > 1 ? html`<p className="sugo kicsi">Egy csomag (${L.csomagMeret(lapok, targy.id)} darab) eladása; a listaár a csomagé.</p>` : null}
       <p className="sugo">${lista ? `Listaár: ${V.penzSzoveg(lista)}. A kereskedők általában a negyedét adják, ritka holmiért többet; a DM dönt.` : 'Ennek a tárgynak nincs listaára, írd be, mennyit kapsz érte.'}</p>
       <${PenzBevitel} ertek=${ar} set=${setAr} cimke="Kapott összeg"/>
     </div>
@@ -427,35 +428,91 @@ function PenzAblak({ lapok, adat, valtoztat, onBezar, kezdoIrany = 'be' }) {
   <//>`;
 }
 
+// Darabszám léptető (7.1): − szám +, 40 px-es gombokkal; max nélkül felfelé korlátlan.
+function DarabLepteto({ ertek, set, nev, min = 1, max }) {
+  return html`<span className="lepteto lepteto--kicsi">
+    <button type="button" aria-label=${nev + ': eggyel kevesebb'} disabled=${ertek <= min} onClick=${() => set(Math.max(min, ertek - 1))}>−</button>
+    <span aria-live="polite">${ertek}</span>
+    <button type="button" aria-label=${nev + ': eggyel több'} disabled=${max !== undefined && max !== null && ertek >= max} onClick=${() => set(max ? Math.min(max, ertek + 1) : ertek + 1)}>+</button>
+  </span>`;
+}
+
 function TargyAblak({ ix, lapok, valtoztat, onBezar }) {
   const [kereso, setKereso] = useState('');
   const [sajat, setSajat] = useState('');
   const [megj, setMegj] = useState('');
+  const [valasztott, setValasztott] = useState(null); // { id } vagy { nev }
+  const [db, setDb] = useState(1);
   const illik = (e) => kereso.trim().length >= 2 && [e.nev_hu, e.nev_en].join(' ').toLowerCase().includes(kereso.trim().toLowerCase());
   const talalat = ix.lista('Felszerelés').concat(ix.lista('Fegyverek'), ix.lista('Páncélok')).filter(illik).slice(0, 20);
-  const hozzaad = (x) => { valtoztat((a) => L.targyHozzaad(a, lapok, x, 1, megj)); onBezar(); };
-  return html`<${Parbeszed} cim="Tárgy hozzáadása" onBezar=${onBezar}>
-    <div className="verem">
-      <p className="sugo">Talált, kapott vagy zsákmányolt holmi, pénz nélkül. Válassz a szabálykönyv tárgyai közül, vagy írj saját nevet.</p>
+  const valaszt = (x) => { setValasztott(x); setDb(L.alapDarab(lapok, x.id)); };
+  const hozzaad = () => { valtoztat((a) => L.targyHozzaad(a, lapok, valasztott, db, megj)); onBezar(); };
+  const vNev = valasztott ? (valasztott.id ? elemNev(ix, V.targyLap(valasztott.id), valasztott.id) : valasztott.nev.trim()) : '';
+  const csomag = valasztott && valasztott.id ? L.csomagMeret(lapok, valasztott.id) : 1;
+  return html`<${Parbeszed} cim="Tárgy hozzáadása" onBezar=${onBezar} lab=${valasztott ? html`
+    <${K.Button} variant="quiet" onClick=${() => setValasztott(null)}>Vissza<//>
+    <${K.Button} variant="primary" onClick=${hozzaad}>Hozzáadás (${db})<//>` : null}>
+    ${valasztott ? html`<div className="verem">
+      <p><strong>${vNev}</strong></p>
+      <div className="sorban sorban--kozep"><span className="cimke">Darabszám</span><${DarabLepteto} ertek=${db} set=${setDb} nev=${vNev}/></div>
+      <div className="csipek" role="group" aria-label="Gyors darabszám">${Array.from(new Set([1, 5, 10, 20, csomag])).sort((x, y) => x - y).map((n) => html`<button key=${n} type="button" className="csip" aria-pressed=${db === n} onClick=${() => setDb(n)}>${n}</button>`)}</div>
+      ${csomag > 1 ? html`<p className="sugo kicsi">Csomagban ${csomag} darab van belőle; a leltár darabra számol.</p>` : null}
       <${K.TextField} label="Megjegyzés (nem kötelező)" value=${megj} onChange=${(e) => setMegj(e.target.value)}/>
+    </div>` : html`<div className="verem">
+      <p className="sugo">Talált, kapott vagy zsákmányolt holmi, pénz nélkül. Válassz a szabálykönyv tárgyai közül, vagy írj saját nevet.</p>
       <${K.TextField} label="Keresés a tárgyak között" type="search" value=${kereso} onChange=${(e) => setKereso(e.target.value)}/>
       ${talalat.length ? html`<ul className="sorlista">${talalat.map((x) => html`<li key=${x.id} className="sorlista__sor">
-        <span>${x.nev_hu}</span><span className="sorlista__muvelet"><${K.Button} size="sm" onClick=${() => hozzaad({ id: x.id })}>Hozzáadás<//></span></li>`)}</ul>` : null}
+        <span>${x.nev_hu}</span><span className="sorlista__muvelet"><${K.Button} size="sm" onClick=${() => valaszt({ id: x.id })}>Választás<//></span></li>`)}</ul>` : null}
       <div className="sorban" style=${{ alignItems: 'flex-end' }}>
         <${K.TextField} label="Saját tárgy neve" value=${sajat} onChange=${(e) => setSajat(e.target.value)}/>
-        <${K.Button} disabled=${!sajat.trim()} onClick=${() => hozzaad({ nev: sajat })}>Hozzáadás<//>
+        <${K.Button} disabled=${!sajat.trim()} onClick=${() => valaszt({ nev: sajat })}>Tovább<//>
       </div>
+    </div>`}
+  <//>`;
+}
+
+// Az elhasználás vagy elvesztés párbeszéde darabszámmal (7.1).
+function ElveszAblak({ ix, lapok, targy, valtoztat, onEladas, onBezar }) {
+  const [db, setDb] = useState(1);
+  const nev = targyNev(ix, targy);
+  const max = Math.max(1, targy.db || 1);
+  const elvesz = (ok) => { valtoztat((a) => L.targyElvesz(a, lapok, targy.id, db, ok, targy.nev)); onBezar(); };
+  return html`<${Parbeszed} cim=${nev} onBezar=${onBezar} lab=${html`<${K.Button} variant="quiet" onClick=${onBezar}>Mégse<//>`}>
+    <div className="verem">
+      ${max > 1 ? html`<div className="sorban sorban--kozep"><span className="cimke">Darabszám</span><${DarabLepteto} ertek=${db} set=${setDb} nev=${nev} max=${max}/>
+        <button type="button" className="csip" aria-pressed=${db === max} onClick=${() => setDb(max)}>Mind (${max})</button></div>` : null}
+      <${K.Button} variant="secondary" onClick=${() => elvesz('elhasználva')}>Elhasználtam (−${db})<//>
+      <${K.Button} variant="secondary" onClick=${() => elvesz('elveszett')}>Elveszett vagy odaadtam (−${db})<//>
+      ${onEladas ? html`<${K.Button} variant="secondary" onClick=${onEladas}>Eladás<//>` : null}
+      ${targy.db > 1 && db >= max ? html`<p className="sugo kicsi">Ha mind elfogy, a tárgy kikerül a leltárból; a játék közbeni tételek között megmarad.</p>` : null}
     </div>
   <//>`;
+}
+
+// A leltár a játék közbeni tételekből újraszámolva (a háttér boltja és jutalma a tárolt listát csomagban írja,
+// a lap mindig darabban mutatja). Ha nem számolható (régi karakter osztály nélkül), a tárolt lista.
+function leltarNezet(adat, lapok) {
+  const tarolt = (adat.felszereles && adat.felszereles.targyak) || [];
+  if (!adat.osztaly) return tarolt;
+  try {
+    const c = JSON.parse(JSON.stringify(adat));
+    V.felszerelesFrissit(c, lapok);
+    return c.felszereles.targyak || tarolt;
+  } catch (e) { return tarolt; }
 }
 
 function Felszereles({ adat, lap, ix, lapok, valtoztat, irhato }) {
   const [ablak, setAblak] = useState(null); // bolt | penz | targy | { eladas: targy }
   const [elvesz, setElvesz] = useState(null);
   const f = adat.felszereles;
-  const targyak = f.targyak || [];
+  const targyak = useMemo(() => leltarNezet(adat, lapok), [adat, lapok]);
   const jatek = f.jatek || [];
   const viselheto = (t) => t.id.startsWith('pan_') || t.id.startsWith('fgy_');
+  // −1 és +1 a soron (7.1): ha több darab van, csomagos vagy saját tárgynál (a mágikus egyedi tárgynál nem);
+  // az egyetlen darabot a „…” menü fogyasztja, újabbat a Tárgy hozzáadása ad
+  const leptetheto = (t) => !String(t.id).includes('~') && (t.db > 1 || t.csomag > 1 || String(t.id).startsWith('sajat:'));
+  // a csomagos tárgy neve a leltárban a csomag jelölése nélkül: „Nyílvessző ×17”
+  const sorNev = (t) => (t.csomag > 1 ? targyNev(ix, t).replace(/\s*\(\s*\d+\s*(db|darab|pcs\.?)?\s*\)\s*$/i, '') : targyNev(ix, t));
   return html`<${K.Panel} title="Felszerelés és pénz">
     <div className="verem">
       <div className="osszegsor"><span className="osszegsor__nev">Pénz</span><span className="osszegsor__ertek">${V.penzSzoveg(f.penz_rez || 0)}</span></div>
@@ -465,8 +522,12 @@ function Felszereles({ adat, lap, ix, lapok, valtoztat, irhato }) {
         <${K.Button} size="sm" variant="secondary" onClick=${() => setAblak('targy')}>Tárgy hozzáadása<//>
       </div>` : null}
       <ul className="sorlista">${targyak.map((t) => html`<li key=${t.id} className="sorlista__sor">
-        <span>${KJ.targyJutalma(adat, t.id) ? html`<span className="magikusjel" title="Mágikus tárgy (a Címek, tagságok, ereklyék szakaszban a részletei)">✦ </span>` : null}${targyNev(ix, t)}${t.db > 1 ? html` <strong>× ${t.db}</strong>` : null}</span>
+        <span>${KJ.targyJutalma(adat, t.id) ? html`<span className="magikusjel" title="Mágikus tárgy (a Címek, tagságok, ereklyék szakaszban a részletei)">✦ </span>` : null}${sorNev(t)}${t.db > 1 || t.csomag > 1 ? html` <strong className="darabszam">×${t.db}</strong>` : null}</span>
         ${irhato ? html`<span className="sorlista__muvelet">
+          ${leptetheto(t) ? html`<span className="lepteto lepteto--kicsi">
+            <button type="button" aria-label=${sorNev(t) + ': elhasználtam egyet'} onClick=${() => valtoztat((a) => L.targyElvesz(a, lapok, t.id, 1, 'elhasználva', t.nev))}>−</button>
+            <button type="button" aria-label=${sorNev(t) + ': még egy'} onClick=${() => valtoztat((a) => L.targyHozzaad(a, lapok, t.nev && String(t.id).startsWith('sajat:') ? { id: t.id, nev: t.nev } : { id: t.id }, 1))}>+</button>
+          </span>` : null}
           ${viselheto(t) ? html`<button type="button" className="csip csip--kicsi" aria-pressed=${!!t.felszerelve}
             onClick=${() => valtoztat((a) => { const x = a.felszereles.targyak.find((y) => y.id === t.id); if (x) x.felszerelve = !x.felszerelve; })}>${t.felszerelve ? '✓ Rajta' : 'Felvesz'}</button>` : null}
           <button type="button" className="sorgomb" onClick=${() => setElvesz(t)} aria-label=${targyNev(ix, t) + ': eladás vagy elvesztés'}>…</button>
@@ -490,13 +551,8 @@ function Felszereles({ adat, lap, ix, lapok, valtoztat, irhato }) {
     ${ablak === 'penz' ? html`<${PenzAblak} lapok=${lapok} adat=${adat} valtoztat=${valtoztat} onBezar=${() => setAblak(null)}/>` : null}
     ${ablak === 'targy' ? html`<${TargyAblak} ix=${ix} lapok=${lapok} valtoztat=${valtoztat} onBezar=${() => setAblak(null)}/>` : null}
     ${ablak && ablak.eladas ? html`<${EladasAblak} ix=${ix} lapok=${lapok} targy=${ablak.eladas} valtoztat=${valtoztat} onBezar=${() => setAblak(null)}/>` : null}
-    ${elvesz ? html`<${Parbeszed} cim=${targyNev(ix, elvesz)} onBezar=${() => setElvesz(null)} lab=${html`<${K.Button} variant="quiet" onClick=${() => setElvesz(null)}>Mégse<//>`}>
-      <div className="verem">
-        <${K.Button} variant="secondary" onClick=${() => { setAblak({ eladas: elvesz }); setElvesz(null); }}>Eladás<//>
-        <${K.Button} variant="secondary" onClick=${() => { valtoztat((a) => L.targyElvesz(a, lapok, elvesz.id, 1, 'elhasználva', elvesz.nev)); setElvesz(null); }}>Elhasználtam (−1)<//>
-        <${K.Button} variant="secondary" onClick=${() => { valtoztat((a) => L.targyElvesz(a, lapok, elvesz.id, 1, 'elveszett', elvesz.nev)); setElvesz(null); }}>Elveszett vagy odaadtam (−1)<//>
-      </div>
-    <//>` : null}
+    ${elvesz ? html`<${ElveszAblak} ix=${ix} lapok=${lapok} targy=${elvesz} valtoztat=${valtoztat}
+      onEladas=${() => { setAblak({ eladas: elvesz }); setElvesz(null); }} onBezar=${() => setElvesz(null)}/>` : null}
   <//>`;
 }
 

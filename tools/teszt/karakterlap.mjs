@@ -8,6 +8,7 @@ import { karakterSzamol } from '../../web/js/karakter/szamol.js';
 import { felszerelesFrissit } from '../../web/js/karakter/varazslo.js';
 import { index } from '../../web/js/karakter/szabalyindex.js';
 import { LAPOK } from './karakter_minta.mjs';
+import { eladhatoTargyak } from '../../web/js/kampany/vasarlas.js';
 
 let hibak = 0;
 let db = 0;
@@ -83,6 +84,44 @@ ellenoriz(p.felszereles.jatek.length <= 200 && p.felszereles.jatek[0].tipus === 
 ellenoriz(p.felszereles.targyak.find((t) => t.nev === 'Ezüst serleg'), 'az összevonás után a tárgyak megmaradnak');
 lap = karakterSzamol(p, LAPOK);
 ellenoriz(lap.penz_rez === p.felszereles.penz_rez && lap.fegyverek.filter((w) => !w.beepitett).length === 1, 'a számoló a játék tételeivel együtt dolgozik');
+
+// ---------- Darabos tárgyak (7.1) ----------
+// A szabályadat neve jelöli a csomagot: „Arrows (20)”, „Nyílvessző (20)”; a „(20 yards)” nem csomag.
+const CSL = { ...LAPOK, 'Felszerelés': LAPOK['Felszerelés'].map((e) => (e.id === 'fel_arrows' ? { ...e, nev_hu: 'Nyílvessző (20)', nev_en: 'Arrows (20)', ar: '2 ezüst' }
+  : e.id === 'fel_rope' ? { ...e, nev_hu: 'Kötél (20 yard)', nev_en: 'Rope (20 yards)' } : e)).concat([{ id: 'fel_candle', nev_hu: 'Gyertya (2)', nev_en: 'Candle (2)', forras: 'Alapkönyv', reszletek: {} }]) };
+ellenoriz(L.csomagMeret(CSL, 'fel_arrows') === 20 && L.csomagMeret(CSL, 'fel_candle') === 2 && L.csomagMeret(CSL, 'fel_rope') === 1
+  && L.csomagMeret(CSL, 'fel_arrows~ko_1') === 1 && L.csomagMeret(CSL, 'sajat:alma') === 1, 'csomagméret a névből');
+ellenoriz(L.alapDarab(CSL, 'fel_arrows') === 20 && L.alapDarab(CSL, null) === 1, 'a Tárgy hozzáadása alapértéke a csomag mérete');
+const ijasz = harcos();
+ijasz.felszereles.vasarolt = [{ id: 'fel_arrows', db: 1 }];
+felszerelesFrissit(ijasz, CSL);
+const nyil = () => (ijasz.felszereles.targyak.find((t) => t.id === 'fel_arrows') || { db: 0 });
+ellenoriz(nyil().db === 20 && nyil().csomag === 20, 'a kezdő vásárlás egy csomagja 20 darab', nyil());
+L.targyElvesz(ijasz, CSL, 'fel_arrows', 3, 'elhasználva');
+ellenoriz(nyil().db === 17, 'három kilőtt vessző után 17', nyil());
+L.targyHozzaad(ijasz, CSL, { id: 'fel_arrows' }, 1);
+ellenoriz(nyil().db === 18 && ijasz.felszereles.jatek.slice(-1)[0].darabban === true, '+1 darabban', nyil());
+L.vetel(ijasz, CSL, 'fel_arrows', 1, 20);
+ellenoriz(nyil().db === 38, 'a vétel egy csomag (20 darab)', nyil());
+// a háttér boltja (shop.buy) jelölő nélkül, csomagban írja a tételt
+ijasz.felszereles.jatek.push({ tipus: 'eladas', targy: 'fel_arrows', db: -1, penz: 5, idopont: 'x' });
+felszerelesFrissit(ijasz, CSL);
+ellenoriz(nyil().db === 18, 'a háttér eladása egy csomagot von le', nyil());
+L.targyElvesz(ijasz, CSL, 'fel_arrows', 18, 'elhasználva');
+ellenoriz(!ijasz.felszereles.targyak.some((t) => t.id === 'fel_arrows') && ijasz.felszereles.jatek.length === 5, 'a 0-ra fogyott tétel eltűnik, a napló megmarad');
+L.targyHozzaad(ijasz, CSL, { nev: 'Alma' }, 5);
+L.targyElvesz(ijasz, CSL, L.sajatAzonosito('Alma'), 2, 'megették', 'Alma');
+ellenoriz(ijasz.felszereles.targyak.find((t) => t.nev === 'Alma').db === 3, 'saját tárgy darabszámmal');
+const tobb = harcos();
+tobb.felszereles.vasarolt = [{ id: 'fel_arrows', db: 1 }];
+felszerelesFrissit(tobb, CSL);
+for (let i = 0; i < 230; i++) L.targyElvesz(tobb, CSL, 'fel_arrows', 1, 'x');
+L.targyHozzaad(tobb, CSL, { id: 'fel_arrows' }, 300);
+const osszes = tobb.felszereles.targyak.find((t) => t.id === 'fel_arrows').db;
+ellenoriz(tobb.felszereles.jatek[0].tipus === 'osszevont' && osszes === 20 - 230 + 300, 'az összevonás darabban számol (a csomagos vétel is)', osszes);
+ellenoriz(eladhatoTargyak(ijasz, CSL, { felvasarlas: 25 }).targyak.every((t) => t.id !== 'fel_arrows'), 'csonka csomag nem adható el a boltban');
+L.targyHozzaad(ijasz, CSL, { id: 'fel_arrows' }, 45);
+ellenoriz(eladhatoTargyak(ijasz, CSL, { felvasarlas: 25 }).targyak.find((t) => t.id === 'fel_arrows').db === 2, '45 vesszőből két csomag adható el');
 
 // Fegyverpróba: hosszú hatótáv, képzetlen csoport fél hatótávja, fókusz nélküli csoport.
 const f = harcos();

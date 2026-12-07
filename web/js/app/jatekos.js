@@ -169,6 +169,17 @@ function KampanyFo({ allapot, fulek, reteg }) {
   const [dobasok, naploz] = useDobasok(allapot);
   const [dobasNyitva, setDobasNyitva] = useState(false);
   const k = allapot.kampany;
+  // a csapat kártyái: a hősök, alattuk a kampányhoz rendelt karakter-szintű NJK-k (7.2)
+  const csapatKartya = (c) => {
+    const belso = html`<${KarakterKep} kep=${c.kep} nev=${c.nev}/><span className="kartya__test"><span className="kartya__cim">${c.nev}</span>
+      <${KarakterFejlec} karakter=${c}/>
+      ${c.kampany_allapot && c.kampany_allapot !== 'aktív' ? html`<span className="halvany kicsi">${c.kampany_allapot}</span>` : null}</span>`;
+    return html`<li key=${c.id}>${c.irhato
+      ? html`<a className="kartya kartya--kepes" href=${'#/jatekos/karakter/' + c.id}>${belso}</a>`
+      : html`<div className="kartya kartya--kepes kartya--csak-olvas">${belso}</div>`}</li>`;
+  };
+  const hosok = allapot.karakterek.filter((c) => !c.njk);
+  const kisero = allapot.karakterek.filter((c) => c.njk);
   return html`<div className="verem verem--nagy van-alsosav">
     <div className="oldalfej">
       <a className="visszalink" href="#/jatekos"><${Ikon} nev="vissza" meret=${20}/>Kezdőlap</a>
@@ -180,16 +191,8 @@ function KampanyFo({ allapot, fulek, reteg }) {
     <${JatekosCsatak} allapot=${allapot} naploz=${naploz}/>
     <${JatekosProbak} allapot=${allapot} naploz=${naploz}/>
     <${K.Panel} title="Csapat">
-      ${allapot.karakterek.length ? html`<ul className="kartyalista">
-        ${allapot.karakterek.map((c) => {
-          const belso = html`<${KarakterKep} kep=${c.kep} nev=${c.nev}/><span className="kartya__test"><span className="kartya__cim">${c.nev}</span>
-            <${KarakterFejlec} karakter=${c}/>
-            ${c.kampany_allapot && c.kampany_allapot !== 'aktív' ? html`<span className="halvany kicsi">${c.kampany_allapot}</span>` : null}</span>`;
-          return html`<li key=${c.id}>${c.irhato
-            ? html`<a className="kartya kartya--kepes" href=${'#/jatekos/karakter/' + c.id}>${belso}</a>`
-            : html`<div className="kartya kartya--kepes kartya--csak-olvas">${belso}</div>`}</li>`;
-        })}
-      </ul>` : html`<p className="halvany">Még nincs karakter a kampányban.</p>`}
+      ${hosok.length ? html`<ul className="kartyalista">${hosok.map(csapatKartya)}</ul>` : html`<p className="halvany">Még nincs karakter a kampányban.</p>`}
+      ${kisero.length ? html`<p className="cimke">Velük tartó NJK-k</p><ul className="kartyalista">${kisero.map(csapatKartya)}</ul>` : null}
     <//>
     <${KasszaPanel} allapot=${allapot} dm=${false} kompakt=${true}/>
     <${JatekosNjkPanel} allapot=${allapot} naploz=${naploz}/>

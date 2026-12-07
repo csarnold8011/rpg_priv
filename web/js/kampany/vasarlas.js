@@ -163,7 +163,11 @@ export function eladhatoTargyak(adat, lapok, bolt, nevOf = (id) => id) {
     const id = szoveg(t.id);
     const listaAr = /^(fgy|pan|fel)_[a-z0-9_]+$/.test(id) ? elemAra(lapok, id) : null;
     if (listaAr === null || listaAr === undefined) { egyeb++; return; }
-    ki.push({ id, nev: t.nev || nevOf(id), db: egesz(t.db), lista: listaAr, ar: Math.round(listaAr * b.felvasarlas / 100), felszerelve: !!t.felszerelve });
+    // csomagos tárgy (7.1): a leltár darabban számol, eladni egész csomagot lehet (a listaár a csomagé)
+    const cs = egesz(t.csomag) > 1 ? egesz(t.csomag) : 1;
+    const db = Math.floor(egesz(t.db) / cs);
+    if (!(db > 0)) return;
+    ki.push({ id, nev: t.nev || nevOf(id), db, lista: listaAr, ar: Math.round(listaAr * b.felvasarlas / 100), felszerelve: !!t.felszerelve });
   });
   return { targyak: ki.sort((x, y) => x.nev.localeCompare(y.nev, 'hu')), egyeb };
 }

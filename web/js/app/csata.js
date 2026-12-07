@@ -27,7 +27,8 @@ import * as P from '../jatek/proba.js';
 import * as M from '../jatek/csatamuvelet.js';
 
 const lapokBol = (szabalyok) => (szabalyok && szabalyok.adat && szabalyok.adat.lapok) || null;
-const aktivKarakter = (c) => !c.kampany_allapot || c.kampany_allapot === 'aktív';
+// a kampány aktív hőse; a karakter-szintű NJK (`njk`, 7.2) nem hős, az NJK-k között szerepel
+const aktivKarakter = (c) => !c.njk && (!c.kampany_allapot || c.kampany_allapot === 'aktív');
 const masol = (x) => JSON.parse(JSON.stringify(x));
 const osszeg = (k) => (k || []).reduce((a, b) => a + (Number(b) || 0), 0);
 const ALLAPOT_TONUS = { aktiv: undefined, haldoklik: 'danger', kiesett: 'warning', halott: 'danger' };
