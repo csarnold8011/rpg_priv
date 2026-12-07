@@ -9,6 +9,7 @@ import { Kockadobo } from './kockadobo.js';
 import { Kapcsolo } from './varazslo_lepesek.js';
 import { taroltKampanyok } from './varazslo.js';
 import * as P from '../jatek/proba.js';
+import { koltesSzoveg } from '../jatek/mutatvany.js';
 
 const TULAJDONSAGOK = Object.keys(P.TUL_NEV);
 // A fókusz magyar neve a szabályadatból (a karakternek nem kell, hogy meglegyen).
@@ -123,7 +124,7 @@ export function ProbaUrlap({ lap, kezdet = {}, karakter, kampany, njk, naploz, o
       kontextus=${kontextus} forrasok=${forrasok} beallitas=${kampany && kampany.beallitasok} valasztasok=${valasztasok || {}}
       onValasztas=${onValasztas} kezdo=${mutKesz} onKesz=${mutatvanyKesz} onMegse=${() => setMutNyitva(false)}/>` : null}
     ${mutKesz && !mutNyitva ? html`<div className="gombsor">
-      <p className="mutatvany__osszegzes">✓ ${mutKesz.mutatvanyok.length ? mutKesz.mutatvanyok.map((m) => `${m.nev}${m.db > 1 ? ' × ' + m.db : ''} (${m.mp})`).join(', ') : 'Nem költöttél pontot.'}</p>
+      <p className="mutatvany__osszegzes">✓ ${koltesSzoveg(mutKesz.mutatvanyok, { ures: 'Nem költöttél pontot.' })}</p>
       <${K.Button} size="sm" variant="quiet" onClick=${() => setMutNyitva(true)}>Módosítás<//>
     </div>` : null}
     ${utolso && kezdet.mp_ar && onMpLevon ? html`<div className="gombsor">

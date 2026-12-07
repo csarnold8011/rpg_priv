@@ -25,6 +25,7 @@ import * as O from '../jatek/osszecsapas.js';
 import * as LN from '../jatek/leny.js';
 import * as P from '../jatek/proba.js';
 import * as M from '../jatek/csatamuvelet.js';
+import { koltesSzoveg, koltesElemek, koltesOsszeg } from '../jatek/mutatvany.js';
 
 const lapokBol = (szabalyok) => (szabalyok && szabalyok.adat && szabalyok.adat.lapok) || null;
 // a kampány aktív hőse; a karakter-szintű NJK (`njk`, 7.2) nem hős, az NJK-k között szerepel
@@ -770,7 +771,8 @@ export function TamadasAblak({ cs, nezetek, lapok, kampany, forrasok, vegrehajt,
       fel_pancel: !!mh.fel_pancel, kegyelem,
       masodik: dobas.talalat && mh.kettos && cel2 && talalat2 ? { cel: cel2.id, sebzes: nyers(seb2), talalat: true, pancel: celAdat(cel2, nezetek).pancelertek } : null,
       hatasok: { fekszik: mh.fekszik, vedoallas: mh.vedoallas, atvetel: mh.atvetel, villam: mh.villam },
-      mutatvanyok: mut ? mut.mutatvanyok.map((x) => x.nev) : [],
+      mutatvanyok: mut ? koltesElemek(mut.mutatvanyok) : [],
+      mutatvany_mp: mut ? koltesOsszeg(mut.mutatvanyok) : 0,
       mutatvany_probak: dobas.talalat && mut ? M.mutatvanyProbak(mut.mutatvanyok).map((p) => ({ ...p, bonusz: t.tamadas })) : []
     };
     vegrehajt(m);
@@ -832,7 +834,7 @@ export function TamadasAblak({ cs, nezetek, lapok, kampany, forrasok, vegrehajt,
           fegyver: t.fegyver || undefined, fegyvercsoport: t.fegyvercsoport || undefined, ketkezes: t.fegyver ? !!t.ketkezes : undefined }}
         forrasok=${forrasok} beallitas=${kampany.beallitasok} onKesz=${mutKesz} onMegse=${() => setMutNyitva(false)}/>` : null}
       ${mut && !mutNyitva ? html`<div className="gombsor">
-        <p className="mutatvany__osszegzes">✓ ${mut.mutatvanyok.length ? mut.mutatvanyok.map((m) => `${m.nev}${m.db > 1 ? ' × ' + m.db : ''} (${m.mp})`).join(', ') : 'Nem költött pontot.'}</p>
+        <p className="mutatvany__osszegzes">✓ ${koltesSzoveg(mut.mutatvanyok)}</p>
         <${K.Button} size="sm" variant="quiet" onClick=${() => setMutNyitva(true)}>Módosítás<//>
       </div>` : null}
       ${mut && (mh.fekszik || mh.vedoallas || mh.atvetel || mh.villam || mh.fel_pancel || mh.sebzes_kocka) ? html`<p className="kicsi" style=${{ margin: 0 }}>A felület alkalmazza: ${[
@@ -1008,7 +1010,8 @@ export function VarazslatAblak({ cs, nezetek, lapok, kampany, forrasok, vegrehaj
       gyogyitas: siker && gyogyKif ? osszeg(gyogy ? gyogy.kockak : []) + gyogyKif.plusz : 0,
       extra: siker && sebzo && vh.extra_kocka && extra && extraCel ? { cel: extraCel, sebzes: osszeg(extra.kockak) } : null,
       hatasok: { vedopajzs: siker && vh.vedopajzs, felelmetes: siker && mut && mut.mutatvanyok.some((x) => x.id === 'mut_imposing_spell') ? 10 + akarat : 0 },
-      mutatvanyok: mut ? mut.mutatvanyok.map((x) => x.nev) : [],
+      mutatvanyok: mut ? koltesElemek(mut.mutatvanyok) : [],
+      mutatvany_mp: mut ? koltesOsszeg(mut.mutatvanyok) : 0,
       mutatvany_probak: siker && mut ? M.mutatvanyProbak(mut.mutatvanyok) : []
     };
     vegrehajt(m);
@@ -1051,7 +1054,7 @@ export function VarazslatAblak({ cs, nezetek, lapok, kampany, forrasok, vegrehaj
       ${dobas && mutNyitva ? html`<${MutatvanyValaszto} lapok=${lapok} lap=${nz} pont=${dobas.mp}
         kontextus=${{ tipus: 'varazslas', tul: 'tul_intelligence', fokusz: sor.fokusz || undefined }}
         forrasok=${forrasok} beallitas=${kampany.beallitasok} onKesz=${mutKesz} onMegse=${() => setMutNyitva(false)}/>` : null}
-      ${mut && !mutNyitva ? html`<p className="mutatvany__osszegzes">✓ ${mut.mutatvanyok.length ? mut.mutatvanyok.map((m) => `${m.nev} (${m.mp})`).join(', ') : 'Nem költött pontot.'}</p>` : null}
+      ${mut && !mutNyitva ? html`<p className="mutatvany__osszegzes">✓ ${koltesSzoveg(mut.mutatvanyok)}</p>` : null}
       ${mut && vh.szoveges.length ? html`<p className="halvany kicsi" style=${{ margin: 0 }}>A DM dönt: ${vh.szoveges.filter((n) => !mut.mutatvanyok.some((x) => x.nev === n && (M.MUTATVANY_PROBAK[x.id] || x.id === 'mut_imposing_spell'))).join(', ') || 'semmi más'}.</p>` : null}
       ${mut && mut.mutatvanyok.some((x) => x.id === 'mut_imposing_spell') ? html`<p className="kicsi" style=${{ margin: 0 }}><strong>Félelmetes varázslat:</strong> a következő köre elejéig aki közelharcban megtámadná, előtte Akaraterő (Bátorság) próbát dob ${10 + akarat} ellen (a támadás ablaka kéri).</p>` : null}
       <${MutatvanyProbaJelzes} mutatvanyok=${mut && siker ? mut.mutatvanyok : []}/>

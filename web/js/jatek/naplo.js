@@ -1,6 +1,7 @@
 // A dobásnapló tiszta függvényei: a sorok adatainak előkészítése, szűrés, helyi felülírások.
 // A felület: web/js/app/dobasnaplo.js. A terv: claude/probak-terv.md (3. ütem). Teszt: tools/teszt/naplo.mjs
 import { TUL_NEV, celertekNev } from './proba.js';
+import { koltesSzoveg } from './mutatvany.js';
 
 const szamE = (x) => x !== '' && x !== null && x !== undefined && Number.isFinite(Number(x));
 
@@ -15,9 +16,9 @@ export function reszletekBol(d) {
 export const igaz = (x) => x === true || ['true', 'igen', '1'].indexOf(String(x).toLowerCase()) >= 0;
 export const dobasOsszege = (d) => (d.kockak || []).reduce((a, b) => a + (Number(b) || 0), 0) + (Number(d.modosito) || 0);
 
-// Az elköltött mutatványok szövege: „Hatalmas csapás (1), Helyezkedés × 2 (2)”.
+// Az elköltött mutatványok szövege (7.3): „Mutatványok (3 MP): Hatalmas csapás (+1d6 sebzés), Helyezkedés × 2”.
 export function mutatvanyokSzovege(lista) {
-  return (lista || []).map((x) => `${x.nev || x.id}${x.db > 1 ? ' × ' + x.db : ''} (${x.mp})`).join(', ');
+  return koltesSzoveg(lista);
 }
 
 // ctx: { felhasznalo: { id, nev }, szerep: 'dm' | 'mester' | 'jatekos', karakterek: [{ id, nev, kep, jatekos_id, irhato }],

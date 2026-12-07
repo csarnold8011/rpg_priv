@@ -158,7 +158,7 @@ a.kartya .kartya__cim { color: var(--accent); }
   padding: var(--space-2) var(--space-3) var(--space-2) var(--space-5); border-bottom: 1px solid var(--line); }
 .parbeszed__cim { margin: 0; font-family: var(--font-display); font-size: 22px; line-height: 30px; font-weight: 600; letter-spacing: 0.03em; }
 .parbeszed__fej, .parbeszed__lab { flex: none; }
-.parbeszed__torzs { flex: 1 1 auto; min-height: 0; padding: var(--space-5); overflow-y: auto; }
+.parbeszed__torzs { flex: 1 1 auto; min-height: 0; padding: var(--space-5); --sav-margo: var(--space-5); overflow-y: auto; }
 .parbeszed__lab { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); padding: var(--space-3) var(--space-5);
   border-top: 1px solid var(--line); }
 
@@ -267,7 +267,7 @@ a.kartya .kartya__cim { color: var(--accent); }
   .parbeszed-hatter { align-items: flex-end; padding: 0; }
   .parbeszed { width: 100%; max-height: 92vh; border-radius: var(--radius-lg) var(--radius-lg) 0 0; border-bottom: 0;
     padding-bottom: env(safe-area-inset-bottom); }
-  .parbeszed__torzs { padding: var(--space-4); }
+  .parbeszed__torzs { padding: var(--space-4); --sav-margo: var(--space-4); }
   .parbeszed__lab { padding: var(--space-3) var(--space-4); }
   .parbeszed__lab .ka-btn { flex: 1 1 auto; }
   .sorlista__sor { flex-wrap: wrap; }
@@ -556,8 +556,29 @@ a.kartya .kartya__cim { color: var(--accent); }
 .mutatvany-kartya__kedv { margin: 0; color: var(--success); }
 .mutatvany-kartya__leiras { margin: 0; }
 .mutatvany-kartya__lab { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
-.mutatvany__kosar { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.mutatvany__tetel { cursor: default; background: var(--surface); border: 1px solid var(--dragon-ink); }
+/* 7.3: a kosársáv. Laptopon a választó tetején, telefonon a képernyő alján ragad (a sáv a DOM-ban a végén áll). */
+.mutatvany-sav { position: sticky; z-index: 5; bottom: 0; display: flex; flex-direction: column; gap: var(--space-2);
+  padding: var(--space-3); background: var(--surface-raised); border: 1px solid var(--dragon-ink); border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card), inset 3px 0 0 var(--dragon); }
+.van-alsosav .mutatvany-sav { bottom: calc(var(--control-lg) + var(--space-6)); }
+@media (min-width: 640px) {
+  .mutatvany-sav, .van-alsosav .mutatvany-sav { order: -1; top: 56px; bottom: auto; }
+}
+/* párbeszédben a görgetett törzs belső margóján túl, hogy fölötte ne látszódjon át a lista */
+.parbeszed .mutatvany-sav, .van-alsosav .parbeszed .mutatvany-sav { top: calc(-1 * var(--sav-margo, var(--space-5))); bottom: calc(-1 * var(--sav-margo, var(--space-5))); }
+@media (min-width: 640px) { .parbeszed .mutatvany-sav, .van-alsosav .parbeszed .mutatvany-sav { bottom: auto; } }
+.mutatvany-sav__sor { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.mutatvany-sav__keret { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.mutatvany-sav__maradt { display: flex; align-items: baseline; gap: var(--space-2); font-family: var(--font-sans); color: var(--ink-muted); }
+.mutatvany-sav__maradt strong { font-size: 28px; line-height: 32px; color: var(--ink); font-variant-numeric: lining-nums tabular-nums; }
+.mutatvany-sav__maradt--tul, .mutatvany-sav__maradt--tul strong { color: var(--danger); }
+.mutatvany-sav__csipek { display: flex; flex-wrap: wrap; gap: var(--space-2); max-height: 128px; overflow-y: auto; }
+.mutatvany-sav__figy { margin: 0; color: var(--warning); }
+.mutatvany-sav .gombsor { margin: 0; }
+.mutatvany__tetel { cursor: default; background: var(--surface); border: 1px solid var(--dragon-ink); padding-right: 6px; }
+.mutatvany__tetel-ar { font-variant-numeric: lining-nums tabular-nums; }
+.mutatvany-kartya__nev { flex: 1 1 auto; }
+.mutatvany-kartya__db { white-space: nowrap; font-size: 14px; font-weight: 700; color: var(--dragon-ink); }
 .mutatvany__hibak { margin: 0; padding-left: var(--space-4); color: var(--warning); }
 .mutatvany__osszegzes { margin: 0; }
 .naplo__mutatvanyok { margin: var(--space-1) 0 0; color: var(--dragon-ink); }

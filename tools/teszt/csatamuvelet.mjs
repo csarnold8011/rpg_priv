@@ -137,6 +137,9 @@ ellenoriz(M.muveletEllenorzes(cs, { tipus: 'visszavonas' }, { szerzo: 'u_dorn' }
   l2({ tipus: 'tamadas', r: d, cel: o1, cselekves: 'tamadas', tamadas: { nev: 'Pallos' }, osszeg: 14, sebzes: 5, mutatvanyok: ['Éberség', 'Fenyegetés', 'Gúnyolódás'],
     mutatvany_probak: M.mutatvanyProbak([{ id: 'mut_stay_aware', nev: 'Éberség' }, { id: 'mut_threaten', nev: 'Fenyegetés' }, { id: 'mut_taunt', nev: 'Gúnyolódás' }, { id: 'mut_mighty_blow', nev: 'Hatalmas csapás' }]) });
   ellenoriz(m.fuggo.length === 3 && m.fuggo.every((f) => f.fajta === 'mutatvany'), 'a próbát kérő mutatványok függő próbát kapnak (a Hatalmas csapás nem)');
+  ellenoriz(M.muveletLeiras(m, { tipus: 'tamadas', r: d, cel: o1, osszeg: 14, talalat: true, sebzes: 5, mutatvanyok: ['Hatalmas csapás (+1d6 sebzés)', 'Kibillentés'], mutatvany_mp: 3 })
+    .endsWith(' · Mutatványok (3 MP): Hatalmas csapás (+1d6 sebzés), Kibillentés'), 'a támadás sorában az elköltött mutatványok összeggel (7.3)');
+  ellenoriz(M.muveletLeiras(m, { tipus: 'tamadas', r: d, cel: o1, osszeg: 14, talalat: true, sebzes: 5, mutatvanyok: ['Éberség'] }).endsWith(' (Éberség)'), 'régi lépés: a nevek zárójelben');
   const eb = m.fuggo.find((f) => f.mutatvany === 'mut_stay_aware');
   const fe = m.fuggo.find((f) => f.mutatvany === 'mut_threaten');
   const gu = m.fuggo.find((f) => f.mutatvany === 'mut_taunt');

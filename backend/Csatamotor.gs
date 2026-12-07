@@ -1171,11 +1171,11 @@ const _m_csatamuvelet = (function () {
 //   cselekves      { kulcs } vagy { szabad: { nev, fajta } }
 //   kovetkezo      {}
 //   tamadas        { cel, cselekves, tamadas: { nev, atuto }, osszeg, talalat, sebzes, pancel?, fel_pancel, kegyelem,
-//                    masodik: { cel, sebzes } | null, hatasok: { fekszik, vedoallas, atvetel, villam }, mutatvanyok: [név] }
+//                    masodik: { cel, sebzes } | null, hatasok: { fekszik, vedoallas, atvetel, villam }, mutatvanyok: [név], mutatvany_mp }
 //   gyogyitas      { cel, mennyi }
 //   varazslat      { varazslat: { id, nev }, fajta, mp, siker, osszeg, celok: [id], proba: { tul, fokuszok, celertek, nev } | null,
 //                    sebzes: { teljes, csokkentett, atuto } | null, gyogyitas, extra: { cel, sebzes } | null,
-//                    hatasok: { vedopajzs }, mutatvanyok: [név] }
+//                    hatasok: { vedopajzs }, mutatvanyok: [név], mutatvany_mp }
 //   celpont_proba  { proba_id, osszeg, kockak, kezi }
 //   mutatvany_proba { proba_id, fel: 'tamado' | 'cel', osszeg, sarkany, tul, kockak, kezi }
 // A támadás és a varázslat mutatvany_probak mezője: [{ mutatvany, nev }] a próbát kérő mutatványok (MUTATVANY_PROBAK).
@@ -1390,6 +1390,13 @@ function celpontProbaEredmeny(cs, f, osszeg) {
 
 // ---------------- Leírás és alkalmazás ----------------
 
+// Az elköltött mutatványok a csata eseménysorában (7.3): „ · Mutatványok (4 MP): Hatalmas csapás (+1d6 sebzés), Kibillentés”.
+// A régi lépéseknél (mutatvany_mp nélkül) a nevek zárójelben.
+function mutatvanySor(m) {
+  const l = m.mutatvanyok || [];
+  if (!l.length) return '';
+  return szam(m.mutatvany_mp) > 0 ? ` · Mutatványok (${szam(m.mutatvany_mp)} MP): ${l.join(', ')}` : ` (${l.join(', ')})`;
+}
 function muveletLeiras(cs, m) {
   const ki = nevE(cs, m.r);
   switch (m.tipus) {
@@ -1404,7 +1411,7 @@ function muveletLeiras(cs, m) {
     case 'kovetkezo': return `${nevE(cs, cs.soron) || ki} köre véget ért`;
     case 'tamadas': {
       const e = tamadasEredmeny(cs, m);
-      const mut = (m.mutatvanyok || []).length ? ` (${m.mutatvanyok.join(', ')})` : '';
+      const mut = mutatvanySor(m);
       return e.talalat
         ? `${ki} → ${nevE(cs, m.cel)}: ${e.v1} sebzés${e.v2 ? `, ${nevE(cs, m.masodik.cel)}: ${e.v2}` : ''}${mut}`
         : `${ki} → ${nevE(cs, m.cel)}: nem talált`;
@@ -1414,7 +1421,7 @@ function muveletLeiras(cs, m) {
       const v = (m.varazslat && m.varazslat.nev) || 'varázslat';
       if (!m.siker) return `${ki}: ${v} nem sikerült (${szam(m.mp)} MP)`;
       const celok = (m.celok || []).map((id) => nevE(cs, id)).join(', ');
-      const mut = (m.mutatvanyok || []).length ? ` (${m.mutatvanyok.join(', ')})` : '';
+      const mut = mutatvanySor(m);
       return `${ki}: ${v}${celok ? ' → ' + celok : ''}, ${szam(m.mp)} MP${m.proba && (m.celok || []).length ? ', a célpont próbája következik' : ''}${mut}`;
     }
     case 'celpont_proba': {

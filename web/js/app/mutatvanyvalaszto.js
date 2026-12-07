@@ -32,6 +32,8 @@ export function MutatvanyValaszto({ lapok, lap, pont, kontextus, forrasok, beall
   if (egyeb.length) fulek.push({ value: EGYEB, label: 'Egyéb' });
   const kartyak = tipus === EGYEB ? egyeb.flatMap((c) => c.mutatvanyok) : ((kinalat.csoportok.find((c) => c.tipus === tipus) || {}).mutatvanyok || []);
   const kosarbanDb = (id) => (kosar.find((t) => t.id === id) || {}).mp || 0;
+  // a kártya jele az ismételhetőnél és a változó árúnál („+ még” gomb mellett): „×2” vagy a ráköltött pont
+  const kosarDarab = (m) => { const t = kosar.find((x) => x.id === m.id) || {}; return m.valtozo ? `${t.mp} pont` : `×${t.db || 1}`; };
 
   const lepes = (id, irany) => setKosar((k) => k.map((t) => {
     if (t.id !== id) return t;
@@ -43,11 +45,6 @@ export function MutatvanyValaszto({ lapok, lap, pont, kontextus, forrasok, beall
   }));
 
   return html`<div className="mutatvany verem">
-    <div className="mutatvany__fej">
-      <${K.Badge} tone="dragon">${teljes} Mutatványpont<//>
-      <span className=${'mutatvany__maradt' + (ell.maradt < 0 ? ' mutatvany__maradt--tul' : '')}>${ell.maradt < 0 ? `${-ell.maradt} ponttal több` : `Maradt: ${ell.maradt}`}</span>
-      <${Sugo} cim="Mutatványpont">Azonnal el kell költeni. Egy mutatvány körönként egyszer választható, kivéve az ismételhetőt. A felfedezési és szerepjátékos mutatványok a DM engedélyével bármikor. A mutatvány által kiváltott újabb próba nem ad pontot.<//>
-    </div>
     ${html`<div className="mutatvany__pluszok">
       ${kinalat.plusz.map((p) => p.kapcsolhato
         ? html`<${Jelolo} key=${p.kulcs} checked=${p.be} onChange=${(b) => kapcsol(p.kulcs, b)}>+${p.ertek}: ${p.eredet}${p.feltetel ? ` (${p.feltetel})` : ''}<//>`
@@ -67,6 +64,7 @@ export function MutatvanyValaszto({ lapok, lap, pont, kontextus, forrasok, beall
       ${kartyak.map((m) => html`<li key=${m.id} className=${'mutatvany-kartya' + (kosarbanDb(m.id) ? ' mutatvany-kartya--valasztott' : '')}>
         <div className="mutatvany-kartya__fej">
           <span className="mutatvany-kartya__nev">${m.nev_hu}${m.nev_en && m.nev_en !== m.nev_hu ? html` <span className="halvany">(${m.nev_en})</span>` : null}</span>
+          ${kosarbanDb(m.id) && (m.valtozo || m.ismetelheto) ? html`<span className="mutatvany-kartya__db">✓ ${kosarDarab(m)}</span>` : null}
           <span className="mutatvany-kartya__ar">
             ${m.ar.min !== m.alap_ar.min ? html`<s className="halvany">${arSzoveg(m.alap_ar)}</s> ` : null}<strong>${arSzoveg(m.ar)}</strong> pont
           </span>
@@ -84,23 +82,39 @@ export function MutatvanyValaszto({ lapok, lap, pont, kontextus, forrasok, beall
         </div>
       </li>`)}
     </ul>
-    <div className="mutatvany__kosar">
-      ${kosar.length ? kosar.map((t) => {
-        const m = kinalat.csoportok.flatMap((c) => c.mutatvanyok).find((x) => x.id === t.id);
-        const lepheto = m && (m.valtozo || m.ismetelheto);
-        return html`<span key=${t.id} className="csip mutatvany__tetel">
-          ${t.nev}${!m || m.valtozo ? '' : (t.db > 1 ? ` × ${t.db}` : '')}: ${t.mp}
-          ${lepheto ? html`<button type="button" className="sorgomb" aria-label="Kevesebb" onClick=${() => lepes(t.id, -1)}>−</button>
-            <button type="button" className="sorgomb" aria-label="Több" onClick=${() => lepes(t.id, 1)}>+</button>` : null}
-          <button type="button" className="sorgomb" aria-label=${t.nev + ' törlése'} onClick=${() => setKosar((k) => k.filter((x) => x.id !== t.id))}>×</button>
-        </span>`;
-      }) : html`<span className="halvany kicsi">Még nincs választott mutatvány.</span>`}
-    </div>
-    ${ell.hibak.length ? html`<ul className="mutatvany__hibak">${ell.hibak.map((h, i) => html`<li key=${i} className="kicsi">⚠ ${h}</li>`)}</ul>` : null}
-    <div className="gombsor">
-      <${K.Button} variant="primary" disabled=${ell.hibak.length > 0}
-        onClick=${() => onKesz({ mutatvanyok: kosar.map((t) => ({ id: t.id, nev: t.nev, mp: t.mp, db: t.db || 1 })), plusz: pluszok })}>Kész<//>
-      ${onMegse ? html`<${K.Button} variant="quiet" onClick=${onMegse}>Mégse<//>` : null}
+    <div className="mutatvany-sav" role="region" aria-label="Mutatványkosár">
+      <div className="mutatvany-sav__sor">
+        <div className="mutatvany-sav__keret">
+          <${K.Badge} tone="dragon">${teljes} Mutatványpont<//>
+          ${pluszok.length ? html`<span className="kicsi halvany">${pont} + ${pluszok.reduce((a, p) => a + p.ertek, 0)}</span>` : null}
+          <${Sugo} cim="Mutatványpont">Azonnal el kell költeni. Egy mutatvány körönként egyszer választható, kivéve az ismételhetőt. A felfedezési és szerepjátékos mutatványok a DM engedélyével bármikor. A mutatvány által kiváltott újabb próba nem ad pontot.<//>
+        </div>
+        <div className=${'mutatvany-sav__maradt' + (ell.maradt < 0 ? ' mutatvany-sav__maradt--tul' : '')} aria-live="polite">
+          <span className="kicsi">${ell.maradt < 0 ? 'Túl sok' : 'Maradt'}</span>
+          <strong>${ell.maradt < 0 ? '−' + (-ell.maradt) : ell.maradt}</strong>
+        </div>
+      </div>
+      <div className="mutatvany-sav__csipek">
+        ${kosar.length ? kosar.map((t) => {
+          const m = kinalat.csoportok.flatMap((c) => c.mutatvanyok).find((x) => x.id === t.id);
+          const lepheto = m && (m.valtozo || m.ismetelheto);
+          return html`<span key=${t.id} className="csip mutatvany__tetel">
+            <span>${t.nev}${!m || m.valtozo ? '' : (t.db > 1 ? ` ×${t.db}` : '')}</span>
+            <strong className="mutatvany__tetel-ar">${t.mp}</strong>
+            ${lepheto ? html`<button type="button" className="sorgomb" aria-label=${t.nev + ': kevesebb'} onClick=${() => lepes(t.id, -1)}>−</button>
+              <button type="button" className="sorgomb" aria-label=${t.nev + ': több'} onClick=${() => lepes(t.id, 1)}>+</button>` : null}
+            <button type="button" className="sorgomb" aria-label=${t.nev + ' törlése'} onClick=${() => setKosar((k) => k.filter((x) => x.id !== t.id))}>×</button>
+          </span>`;
+        }) : html`<span className="halvany kicsi">A kosár üres. Válassz mutatványt a kártyákról.</span>`}
+      </div>
+      ${ell.hibak.length ? html`<ul className="mutatvany__hibak">${ell.hibak.map((h, i) => html`<li key=${i} className="kicsi">⚠ ${h}</li>`)}</ul>`
+        : kosar.length && ell.maradt > 0 ? html`<p className="mutatvany-sav__figy kicsi">⚠ ${ell.maradt} pont elvész, ha most lezárod (a pontot azonnal el kell költeni).</p>` : null}
+      <div className="gombsor">
+        <${K.Button} variant="primary" disabled=${ell.hibak.length > 0}
+          onClick=${() => onKesz({ mutatvanyok: kosar.map((t) => ({ id: t.id, nev: t.nev, mp: t.mp, db: t.db || 1 })), plusz: pluszok })}>
+          ${kosar.length ? `${ell.osszes} / ${teljes} pont elköltése` : 'Nem költök pontot'}<//>
+        ${onMegse ? html`<${K.Button} variant="quiet" onClick=${onMegse}>Mégse<//>` : null}
+      </div>
     </div>
   </div>`;
 }

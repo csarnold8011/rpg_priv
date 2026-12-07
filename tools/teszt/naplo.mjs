@@ -63,7 +63,7 @@ ellenoriz(!N.naploSor(d3, { ...bence }).rejtett, 'játékosnál nincs „Rejtett
 
 s = N.naploSor(d4, dm);
 ellenoriz(s.felfedve, 'felfedett dobás');
-ellenoriz(s.mutatvanyok === 'Hatalmas csapás (1), Helyezkedés × 2 (2)', 'elköltött mutatványok szövege', s.mutatvanyok);
+ellenoriz(s.mutatvanyok === 'Mutatványok (3 MP): Hatalmas csapás, Helyezkedés × 2', 'elköltött mutatványok szövege', s.mutatvanyok);
 ellenoriz(s.reszletek.plusz.length === 1 && s.reszletek.plusz[0].eredet === 'Gengszter (Haladó)', 'plusz pontok forrása');
 ellenoriz(!s.mutatvanyRogzitheto, 'már rögzített mutatványnál nincs újabb rögzítés');
 s = N.naploSor({ ...d4, reszletek: { mutatvanyok: [] } }, dm);

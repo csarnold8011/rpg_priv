@@ -196,5 +196,18 @@ if (fajl && fs.existsSync(fajl)) {
   ellenoriz(nev.size > 25 && rossz.length === 0, `valódi adat: a hatások ${nev.size} mutatványra hivatkoznak, mind létezik`, rossz);
 } else console.log('(valódi szabályadat nélkül: FAGE_SZABALYOK nincs megadva)');
 
+// ---------- Az elköltés sora (7.3) ----------
+{
+  const lista = [{ id: 'mut_mighty_blow', nev: 'Hatalmas csapás', mp: 2, db: 1 }, { id: 'mut_knock_prone', nev: 'Kibillentés', mp: 1, db: 1 },
+    { id: 'mut_x', nev: 'Helyezkedés', mp: 4, db: 2 }];
+  ellenoriz(M.koltesSzoveg(lista) === 'Mutatványok (7 MP): Hatalmas csapás (+1d6 sebzés), Kibillentés (a célpont földre kerül), Helyezkedés × 2',
+    'elköltés sora: összeg, hatás, darab', M.koltesSzoveg(lista));
+  ellenoriz(M.koltesSzoveg([]) === 'Nem költött pontot.' && M.koltesSzoveg(null, { ures: '' }) === '', 'üres kosár szövege');
+  ellenoriz(M.mutatvanyTipp({ id: 'mut_mighty_blow', db: 2 }) === '+2d6 sebzés' && M.mutatvanyTipp({ id: 'mut_lethal_blow' }) === '+2d6 sebzés', 'sebzéskockák darabszámmal');
+  ellenoriz(M.mutatvanyTipp({ id: 'mut_powerful_casting', mp: 5 }) === '+3 Varázserő' && M.mutatvanyTipp({ id: 'mut_skillful_casting', db: 1 }) === '−1 Mágiapont',
+    'varázslati mutatványok hatása (legfeljebb +3, valódi mínuszjel)');
+  ellenoriz(M.koltesOsszeg(lista) === 7 && M.koltesElemek([{ id: 'mut_lightning_attack', nev: 'Villámtámadás', mp: 2 }])[0] === 'Villámtámadás (még egy támadás)', 'összeg és elem');
+}
+
 console.log(hibak ? `\n${hibak} HIBA (${db} ellenőrzés)` : `\nMind a ${db} ellenőrzés sikeres.`);
 process.exit(hibak ? 1 : 0);

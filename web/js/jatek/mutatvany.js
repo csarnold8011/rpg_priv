@@ -300,3 +300,42 @@ export function kosarba(kosar, m) {
   k.push({ id: m.id, nev: m.nev_hu, mp: m.ar.min, db: 1 });
   return k;
 }
+
+// ---------------- Az elköltés sora (7.3) ----------------
+
+// A gépi hatású mutatványok rövid hatása a sorban (a csatamotor MUTATVANY_HATAS és varazsMutatvanyHatasok táblái szerint).
+// db: a darabszám (ismételhetőnél), mp: a ráköltött pont (változó árúnál).
+const HATAS_TIPP = {
+  mut_mighty_blow: (db) => `+${db}d6 sebzés`,
+  mut_lethal_blow: (db) => `+${2 * db}d6 sebzés`,
+  mut_pierce_armor: () => 'fél Páncélérték',
+  mut_knock_prone: () => 'a célpont földre kerül',
+  mut_defensive_stance: () => '+2 Védekezés',
+  mut_dual_strike: () => 'második célpont',
+  mut_seize_the_initiative: () => 'a sorrend élére',
+  mut_lightning_attack: (db) => (db > 1 ? `még ${db} támadás` : 'még egy támadás'),
+  mut_powerful_casting: (db, mp) => `+${Math.min(3, Math.max(db, mp || 1))} Varázserő`,
+  mut_skillful_casting: (db) => `−${db} Mágiapont`,
+  mut_mighty_spell: (db) => `+${db}d6`,
+  mut_lethal_spell: (db) => `+${2 * db}d6`,
+  mut_magic_shield: () => '+2 Védekezés'
+};
+export function mutatvanyTipp(t) {
+  const f = t && HATAS_TIPP[t.id];
+  return f ? f(Math.max(1, Number(t.db) || 1), Number(t.mp) || 0) : '';
+}
+
+// Az elköltött mutatványok elemei: „Erős ütés × 2 (+2d6 sebzés)”. lista: [{ id, nev, mp, db }].
+export function koltesElemek(lista) {
+  return (lista || []).map((t) => {
+    const tipp = mutatvanyTipp(t);
+    return `${t.nev || t.id}${(Number(t.db) || 1) > 1 ? ' × ' + t.db : ''}${tipp ? ` (${tipp})` : ''}`;
+  });
+}
+export const koltesOsszeg = (lista) => (lista || []).reduce((a, t) => a + (Number(t.mp) || 0), 0);
+
+// A sor: „Mutatványok (4 MP): Erős ütés (+1d6 sebzés), Kibillentés”; üres listánál „Nem költött pontot.”
+export function koltesSzoveg(lista, { ures = 'Nem költött pontot.' } = {}) {
+  if (!(lista || []).length) return ures;
+  return `Mutatványok (${koltesOsszeg(lista)} MP): ${koltesElemek(lista).join(', ')}`;
+}
