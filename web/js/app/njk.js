@@ -975,7 +975,7 @@ export function KampanyNjkPanel({ allapot, naploz, dm, frissit }) {
         opciok=${szabad.map((n) => ({ value: n.id, label: n.nev + ' (' + fajtaNev(n.fajta) + ')' }))}/>
       <${K.Button} disabled=${fut || !hozzaad} onClick=${hozzaadas}>Hozzáadás<//>
     </div>
-    ${proba ? html`<${ProbaLap} lap=${proba.nz} kezdet=${{ tul: 'tul_perception', cim: proba.n.nev + ': próba' }} karakter=${null}
+    ${proba ? html`<${ProbaLap} cim=${proba.n.nev + ': próba'} lap=${proba.nz} kezdet=${{ tul: 'tul_perception' }} karakter=${null}
       kampany=${kampanyObj} njk=${{ id: proba.n.id, nev: proba.n.nev }} naploz=${naploz} rejtettLehet=${true}
       onBezar=${() => setProba(null)} forrasok=${kampany.aktiv_forrasok} valasztasok=${{}}/>` : null}
     ${kartya ? html`<${Parbeszed} cim=${kartya.nev} onBezar=${() => setKartya(null)}>

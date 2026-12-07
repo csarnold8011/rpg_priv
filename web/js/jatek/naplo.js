@@ -54,7 +54,8 @@ export function naploSor(d, ctx = {}) {
   const rogzitheto = !d._fuggo && mp > 0 && !mutatvanyok && (sajat || !!(kar && kar.irhato) || szerep === 'dm');
   const sor = {
     id: d.id,
-    nev: (kar && kar.nev) || d.dobta || '',
+    // az NJK vagy lény dobásánál (7.4) a neve a részletekben (ki), különben a dobó
+    nev: (kar && kar.nev) || (typeof r.ki === 'string' && r.ki) || d.dobta || '',
     kep: (kar && kar.kep) || '',
     mire: d.mire || 'Próba',
     idopont: d.idopont,
@@ -68,11 +69,14 @@ export function naploSor(d, ctx = {}) {
     felfedheto: szerep === 'dm' && igaz(d.rejtett) && !d._fuggo,
     mutatvanyRogzitheto: rogzitheto
   };
-  if (korlatozott) return { ...sor, kockak: [], modosito: 0, mutatvanypont: 0, mutatvanyok: '', kezi: false, ujradobas: false, reszletek: null };
+  if (korlatozott) return { ...sor, kockak: [], sarkany: false, kockaJel: '', modosito: 0, mutatvanypont: 0, mutatvanyok: '', kezi: false, ujradobas: false, reszletek: null };
   const osszetevok = (r.osszetevok || []).filter((o) => Number(o.ertek));
   return {
     ...sor,
     kockak: (d.kockak || []).map((k) => Number(k) || 0),
+    // sárkánykocka csak a 3d6 dobásnál van; a gyorsdobás más kockáinál (7.4, részletek.kocka: „2d8”) nincs
+    sarkany: !r.kocka && (d.kockak || []).length === 3,
+    kockaJel: typeof r.kocka === 'string' ? r.kocka : '',
     modosito: Number(d.modosito) || 0,
     mutatvanypont: mp,
     mutatvanyok: mutatvanyok ? (mutatvanyok.length ? mutatvanyokSzovege(mutatvanyok) : 'nem költött pontot') : '',

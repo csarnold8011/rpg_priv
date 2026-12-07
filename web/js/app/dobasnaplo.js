@@ -75,7 +75,7 @@ function NaploSor({ d, sor, nyitva, onNyit, onFelfed, rogzitheto, onRogzit }) {
     </span>
     <span className="naplo__test">
       ${sor.kockak.length ? html`<span className="mini-kockak" aria-label=${'Kockák: ' + sor.kockak.join(', ')}>
-        ${sor.kockak.map((k, i) => html`<span key=${i} className=${'mini-kocka' + (i === 2 ? ' mini-kocka--sarkany' : '')}>${k}</span>`)}
+        ${sor.kockak.map((k, i) => html`<span key=${i} className=${'mini-kocka' + (i === 2 && sor.sarkany ? ' mini-kocka--sarkany' : '')}>${k}</span>`)}
       </span>` : null}
       ${sor.modosito ? html`<span className="naplo__mod">${elojel(sor.modosito)}</span>` : null}
       <span className="naplo__osszeg">${sor.kockak.length ? '= ' : ''}${sor.osszeg}</span>

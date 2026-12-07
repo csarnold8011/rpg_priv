@@ -114,5 +114,14 @@ ellenoriz(N.szuroOpciok(csd, { csatak: [{ id: 'b_1', cim: 'Híd' }, { id: 'b_2',
   && !N.szuroOpciok(csd, { csatak: [{ id: 'b_2', cim: 'Üres' }] }).some((o) => o.value.startsWith('cs:')), 'csata szűrőcsip, ha van dobása');
 ellenoriz(N.naploSzur(csd, 'cs:b_1').map((d) => d.id).join() === 'x1', 'szűrés csatára');
 
+// gyorsdobás (7.4): más kocka sárkánykocka nélkül, az NJK neve a részletekből
+const gy = N.naploSor({ id: 'g1', dobta: 'Arnold', mire: 'Sebzés (2d8)', kockak: [3, 7], modosito: 1, reszletek: { kocka: '2d8' } }, { szerep: 'dm' });
+ellenoriz(gy.sarkany === false && gy.kockaJel === '2d8' && gy.osszeg === 11, 'gyorsdobás 2d8: nincs sárkánykocka, az összeg a módosítóval', gy);
+const gy3 = N.naploSor({ id: 'g2', dobta: 'Arnold', mire: 'd6', kockak: [3, 3, 5], reszletek: { kocka: '3d6' } }, { szerep: 'dm' });
+ellenoriz(gy3.sarkany === false, 'a „Más kocka” 3d6 sem sárkánykockás');
+ellenoriz(N.naploSor({ id: 'g3', dobta: 'Arnold', mire: 'Próba', kockak: [1, 2, 3] }, { szerep: 'dm' }).sarkany === true, 'a 3d6 próba sárkánykockás');
+const nj = N.naploSor({ id: 'g4', dobta: 'Arnold', mire: 'Észlelés', kockak: [1, 2, 3], njk_id: 'n_1', reszletek: { ki: 'Bodri' } }, { szerep: 'jatekos', reszletekLathatok: false });
+ellenoriz(nj.nev === 'Bodri' && nj.korlatozott && nj.sarkany === false, 'az NJK dobása az NJK nevével (korlátozott nézetben is)', nj);
+
 console.log(`\n${db - hibak}/${db} rendben${hibak ? `, ${hibak} hiba` : ''}.`);
 process.exit(hibak ? 1 : 0);

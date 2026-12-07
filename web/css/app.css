@@ -183,8 +183,8 @@ a.kartya .kartya__cim { color: var(--accent); }
 .naplo__mire { color: var(--ink); }
 .naplo__ido { margin-left: auto; font-family: var(--font-sans); font-size: 14px; line-height: 20px; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
 .naplo__test { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-1); }
-.mini-kockak { display: inline-flex; gap: var(--space-1); }
-.mini-kocka { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: var(--radius-sm);
+.mini-kockak { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); }
+.mini-kocka { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; padding: 0 3px; height: 28px; border-radius: var(--radius-sm);
   border: 1px solid var(--line-strong); background: var(--surface-raised); font-family: var(--font-sans); font-size: 15px; font-weight: 700;
   color: var(--ink); font-variant-numeric: tabular-nums; }
 .mini-kocka--sarkany { background: var(--dragon); border-color: var(--dragon-ink); color: var(--on-dragon); }
@@ -356,11 +356,11 @@ a.kartya .kartya__cim { color: var(--accent); }
   color: var(--accent); font: 700 14px/20px var(--font-sans); cursor: pointer; white-space: nowrap; }
 .sorgomb:hover { background: var(--accent-soft); }
 .sorgomb[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
-.kockak { display: inline-flex; gap: var(--space-1); vertical-align: middle; }
-.kocka { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: var(--radius-sm);
+.kockak { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); vertical-align: middle; }
+.kocka { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; padding: 0 3px; height: 28px; border-radius: var(--radius-sm);
   border: 1px solid var(--line-strong); background: var(--surface-raised); font: 700 15px/1 var(--font-sans); color: var(--ink);
   font-variant-numeric: tabular-nums lining-nums; }
-.kocka--nagy { width: var(--touch-min); height: var(--touch-min); font-size: 22px; border-radius: var(--radius-md); }
+.kocka--nagy { min-width: var(--touch-min); height: var(--touch-min); font-size: 22px; border-radius: var(--radius-md); }
 .friss .kocka { animation: gurulas 350ms ease-out; }
 .friss .kocka:nth-child(2) { animation-duration: 300ms; }
 .friss .kocka:nth-child(3) { animation-duration: 400ms; }
@@ -1106,3 +1106,16 @@ a.kisgomb { text-decoration: none; }
 
 /* 7.1 darabos tárgyak: a darabszám álló számjegyekkel a leltársoron */
 .darabszam { font-variant-numeric: tabular-nums lining-nums; white-space: nowrap; }
+
+/* ---- 7.4 Játék közben: gyorsdobás, spontán NJK ---- */
+.gyorsdobas__kocka { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); }
+.gyorsdobas__mezok { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--space-3); align-items: start; }
+.gyorsdobas__mezok > .verem { justify-content: flex-start; }
+.gyorsdobas__osszeg { font: 800 28px/32px var(--font-sans); color: var(--ink); font-variant-numeric: tabular-nums lining-nums; }
+.tulracs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); margin-top: var(--space-2); }
+.tulracs__mezo { display: flex; flex-direction: column; gap: 2px; min-width: 0; font: 600 13px/18px var(--font-sans); color: var(--ink-muted);
+  hyphens: auto; overflow-wrap: anywhere; }
+.tulracs__mezo input { width: 100%; height: 40px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface);
+  color: var(--ink); font: 700 16px/1 var(--font-sans); text-align: center; font-variant-numeric: tabular-nums lining-nums; }
+.tulracs__mezo input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.njklista .sorlista__sor { align-items: center; }

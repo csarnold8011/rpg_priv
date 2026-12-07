@@ -36,7 +36,9 @@ export function useProbaNaplo() {
 // naploz(dobas): a dobás naplózása; onMpLevon(ar): varázslási próba után a Mágiapont levonása
 // forrasok: aktív források a mutatványokhoz; valasztasok, onValasztas: a karakter mutatványdöntései (mentés)
 // njk: { id, nev } az NJK-tár eleme, akiért a próba szól (a dobás njk_id-vel naplózódik)
-export function ProbaUrlap({ lap, kezdet = {}, karakter, kampany, njk, naploz, onMpLevon, rejtettLehet, forrasok, valasztasok, onValasztas }) {
+// ki: a naplósor neve, ha nem a dobóé (7.4: lény, karakter-szintű NJK; az NJK-nál a neve); onEllenproba({ tul, fokusz, bonusz }):
+// az „Ellenpróba a hősök ellen” gomb (a Játék nézet NJK-próbája a próbakérésbe viszi)
+export function ProbaUrlap({ lap, kezdet = {}, karakter, kampany, njk, ki, naploz, onMpLevon, rejtettLehet, forrasok, valasztasok, onValasztas, onEllenproba }) {
   const { felhasznalo, sync, uzen, szabalyok } = useApp();
   const lapok = szabalyok && szabalyok.adat && szabalyok.adat.lapok;
   const [mutNyitva, setMutNyitva] = useState(false);
@@ -71,6 +73,7 @@ export function ProbaUrlap({ lap, kezdet = {}, karakter, kampany, njk, naploz, o
       .catch((e) => uzen('A mutatványok nem kerültek a naplóba: ' + e.message, 'danger'));
   };
   const utolso = dobasok[dobasok.length - 1] || null;
+  const kiNev = ki || (njk && njk.nev) || '';
 
   const dob = (kockak, beirt) => {
     const ert = P.probaKiertekel(kockak, ossz.bonusz, { celertek: celIsmert ? celSzam : undefined,
@@ -82,7 +85,7 @@ export function ProbaUrlap({ lap, kezdet = {}, karakter, kampany, njk, naploz, o
       mire: kezdet.cim || P.probaNev(lap, tul, fok), kockak, osszeallitas: ossz, kiertekeles: ert,
       celertek: celIsmert ? celSzam : undefined, tipus: kezdet.tipus || 'alap', tul, fokusz: fok, kezi: beirt,
       proba_id: kezdet.proba_id, rejtett: rejtettLehet && rejtett,
-      extra: utolso ? { ujradobas: utolso.dobas.id } : undefined
+      extra: utolso || kiNev ? { ...(utolso ? { ujradobas: utolso.dobas.id } : {}), ...(kiNev ? { ki: kiNev } : {}) } : undefined
     });
     d.dobta = felhasznalo.nev;
     if (njk && njk.id) d.njk_id = njk.id;
@@ -114,6 +117,10 @@ export function ProbaUrlap({ lap, kezdet = {}, karakter, kampany, njk, naploz, o
       <span className="osszegsor__ertek">${elojel(ossz.bonusz)}</span>
     </div>
     ${rejtettLehet ? html`<${Jelolo} checked=${rejtett} onChange=${setRejtett}>Rejtett dobás (a játékosok nem látják)<//>` : null}
+    ${onEllenproba ? html`<div className="gombsor">
+      <${K.Button} size="sm" variant="quiet" onClick=${() => onEllenproba({ tul, fokusz: fok, bonusz: ossz.bonusz })}>Ellenpróba a hősök ellen (${elojel(ossz.bonusz)})<//>
+      <${Sugo} cim="Ellenpróba">Szembenálló próbánál a hősök a saját telefonjukon dobnak: a próbakérés ellenfele ez az NJK lesz a fenti tulajdonsággal, fókusszal és bónusszal. Te a Próbák panelen dobsz érte.<//>
+    </div>` : null}
     <${Kockadobo} db=${3} kockak=${null} felirat=${utolso ? 'Újradobás' : 'Dobj 3d6-tal'} onDobas=${dob}/>
     ${utolso ? html`<${ProbaEredmeny} d=${utolso} celIsmert=${celIsmert} celSzam=${celSzam} ujradobva=${dobasok.length > 1} kezdet=${kezdet}/>` : null}
     ${utolso && utolso.ert.mutatvanypont && lapok && !mutNyitva && !mutKesz && !kezdet.ellenproba ? html`<div className="gombsor">

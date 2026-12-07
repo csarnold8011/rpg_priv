@@ -3,8 +3,8 @@ import { html, K, useApp, useState, useEffect, useMemo, useRef, Uzenet, Valaszto
 import { uresKarakter, atallit, kulcsmezok } from '../karakter/adat.js';
 import { megjelenitettNev } from '../szabalyok.js';
 import { karakterSzamol } from '../karakter/szamol.js';
-import { probaKiertekel, naploDobas } from '../jatek/proba.js';
 import { ProbaUrlap } from './proba.js';
+import { GyorsDobas } from './jatekkozben.js';
 
 // ---- Kampány élő állapota a szinkronrétegen keresztül ----
 // Visszaadja: { allapot, hiba, frissit }. Megnyitáskor kapcsolódik, elhagyáskor bont.
@@ -65,69 +65,35 @@ export function useDobasok(allapot) {
   return [osszes, naploz];
 }
 
-// Dobás a kampány nézetéből. Karakter választásakor a közös Próba lap (a karakter lapjának értékeivel),
-// karakter nélkül (DM: nem játékos karakter) szabad dobás kézzel beírt módosítóval.
+// Dobás a kampány nézetéből, két füllel. „Próba”: a karakter választásakor a közös Próba lap (a karakter lapjának
+// értékeivel). „Gyorsdobás” (7.4): karakter nélkül 3d6 próba sárkánykockával, 1d6, 2d6 vagy NdX, módosítóval és címkével.
+// A választott fül eszközönként megmarad; karakter nélkül csak a gyorsdobás látszik.
+const DOBAS_FUL_KULCS = 'fage.dobasful';
 export function DobasPanel({ allapot, naploz, dm, nagy }) {
   const { szabalyok } = useApp();
-  const dobhato = (allapot.karakterek || []).filter((c) => c.irhato && c.adat);
+  const dobhato = (allapot.karakterek || []).filter((c) => c.irhato && c.adat && (!c.njk || dm));
   const [karakterId, setKarakterId] = useState(dobhato.length === 1 && !dm ? dobhato[0].id : '');
+  const [ful, setFulAllapot] = useState(() => (tarOlvas(DOBAS_FUL_KULCS, '') === 'gyors' ? 'gyors' : 'proba'));
+  const setFul = (f) => { setFulAllapot(f); tarIr(DOBAS_FUL_KULCS, f); };
   const kar = dobhato.find((c) => c.id === karakterId) || null;
   const lapok = szabalyok && szabalyok.adat && szabalyok.adat.lapok;
   const lap = useMemo(() => (kar && lapok ? karakterSzamol(atallit(kar.adat || {}), lapok) : null), [kar, lapok]);
   const kampany = { id: allapot.kampany.id, cim: allapot.kampany.cim, beallitasok: allapot.kampany.beallitasok };
   const forrasok = (allapot.kampany.aktiv_forrasok && allapot.kampany.aktiv_forrasok.length ? allapot.kampany.aktiv_forrasok
     : kar && kar.adat && kar.adat.keszites && kar.adat.keszites.forrasok) || [];
-  const opciok = dobhato.map((c) => ({ value: c.id, label: c.nev }));
+  const opciok = dobhato.map((c) => ({ value: c.id, label: c.nev + (c.njk ? ' (NJK)' : '') }));
+  const aktiv = dobhato.length ? ful : 'gyors';
   return html`<div className="dobas verem">
-    ${opciok.length ? html`<${Valaszto} label="Ki dob" value=${karakterId} onChange=${setKarakterId}
-      opciok=${opciok} ures=${dm ? 'A DM (szabad dobás)' : 'Szabad dobás'}/>` : null}
-    ${lap ? html`<${ProbaUrlap} key=${kar.id} lap=${lap} karakter=${{ id: kar.id, nev: kar.nev }} kampany=${kampany}
-        naploz=${naploz} rejtettLehet=${dm} forrasok=${forrasok}
-        valasztasok=${(kar.adat && kar.adat.jatek && kar.adat.jatek.mutatvany_valasztasok) || {}}/>`
-      : html`<${SzabadDobas} allapot=${allapot} naploz=${naploz} dm=${dm} nagy=${nagy}/>`}
-  </div>`;
-}
-
-// Szabad dobás: kézzel beírt név, módosító és Célérték (a DM nem játékos karaktereihez is).
-function SzabadDobas({ allapot, naploz, dm, nagy }) {
-  const { felhasznalo } = useApp();
-  const [mire, setMire] = useState('');
-  const [mod, setMod] = useState('0');
-  const [cel, setCel] = useState('');
-  const [rejtett, setRejtett] = useState(false);
-  const [eredmeny, setEredmeny] = useState(null);
-  const [sorszam, setSorszam] = useState(0);
-
-  const dob = () => {
-    const kockak = [kocka(), kocka(), kocka()];
-    const modosito = parseInt(String(mod).replace('−', '-'), 10) || 0;
-    const celertek = cel === '' ? undefined : parseInt(cel, 10);
-    const ert = probaKiertekel(kockak, modosito, { celertek });
-    const dobas = naploDobas({
-      kampany_id: allapot.kampany.id, mire: mire.trim() || 'Próba', kockak, tipus: 'szabad',
-      osszeallitas: { bonusz: modosito, reszek: modosito ? [{ ertek: modosito, eredet: 'Módosító' }] : [] },
-      kiertekeles: ert, celertek, rejtett: dm && rejtett
-    });
-    dobas.dobta = felhasznalo.nev;
-    setEredmeny(dobas);
-    setSorszam((s) => s + 1);
-    naploz(dobas);
-  };
-
-  return html`<div className="verem">
-    <div className="urlap-racs">
-      <${K.TextField} label="Próba" placeholder="például Észlelés (Keresés)" value=${mire} onChange=${(e) => setMire(e.target.value)}/>
-      <${K.TextField} label="Módosító" hint="Tulajdonság és fókusz" inputMode="numeric" value=${mod} onChange=${(e) => setMod(e.target.value)}/>
-      <${K.TextField} label="Célérték" hint="Üresen nincs siker vagy kudarc" inputMode="numeric" value=${cel} onChange=${(e) => setCel(e.target.value)}/>
-    </div>
-    ${dm ? html`<${Jelolo} checked=${rejtett} onChange=${setRejtett}>Rejtett dobás (a játékosok nem látják)<//>` : null}
-    <div className="dobas__gomb">
-      <${K.Button} variant="primary" size=${nagy ? 'lg' : 'md'} onClick=${dob} icon=${html`<${Ikon} nev="kocka" meret=${20}/>`}>Dobás<//>
-    </div>
-    ${eredmeny ? html`<div className="dobas__eredmeny friss" key=${sorszam} aria-live="polite">
-      <${K.DiceRoll} dice=${eredmeny.kockak} bonus=${eredmeny.modosito}
-        target=${eredmeny.eredmeny ? eredmeny.celertek : undefined} label=${eredmeny.mire + (eredmeny.rejtett ? ' (rejtett)' : '')}/>
+    ${dobhato.length ? html`<div className="kapcsolo kapcsolo--teljes" role="group" aria-label="Dobás fajtája">
+      <button type="button" aria-pressed=${aktiv === 'proba'} onClick=${() => setFul('proba')}>Próba karakterrel</button>
+      <button type="button" aria-pressed=${aktiv === 'gyors'} onClick=${() => setFul('gyors')}>Gyorsdobás</button>
     </div>` : null}
+    ${aktiv === 'gyors' ? html`<${GyorsDobas} allapot=${allapot} naploz=${naploz} dm=${dm} nagy=${nagy}/>` : html`
+      <${Valaszto} label="Ki dob" value=${karakterId} onChange=${setKarakterId} opciok=${opciok} ures="Válassz karaktert…"/>
+      ${lap ? html`<${ProbaUrlap} key=${kar.id} lap=${lap} karakter=${{ id: kar.id, nev: kar.nev }} kampany=${kampany}
+          naploz=${naploz} rejtettLehet=${dm} forrasok=${forrasok} ki=${kar.njk ? kar.nev : undefined}
+          valasztasok=${(kar.adat && kar.adat.jatek && kar.adat.jatek.mutatvany_valasztasok) || {}}/>`
+        : html`<p className="halvany kicsi">Válaszd ki, ki dob. Karakter nélküli dobáshoz a „Gyorsdobás” fül való.</p>`}`}
   </div>`;
 }
 

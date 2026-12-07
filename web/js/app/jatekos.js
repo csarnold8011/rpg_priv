@@ -138,27 +138,30 @@ function KampanyTartalom({ allapot, ful }) {
     <h1 className="oldalcim">${k.cim}</h1>
   </div>`;
   if (ful === 'anyagok') {
-    return html`<div className="verem verem--nagy">
+    return html`<div className="verem verem--nagy van-alsosav">
       ${fej}
       ${fulek}
       <${JatekosAnyagok} allapot=${allapot} megnyitas=${megnyitas} alanyJegyzetek=${alanyJegyzetei}/>
+      <${DobasSajatNaploval} allapot=${allapot}/>
       ${reteg}
     </div>`;
   }
   if (ful === 'naplo') {
-    return html`<div className="verem verem--nagy">
+    return html`<div className="verem verem--nagy van-alsosav">
       ${fej}
       ${fulek}
       <h2 className="lathatatlan">Kalandnapló</h2>
       <${JatekosKalandnaplo} allapot=${allapot}/>
+      <${DobasSajatNaploval} allapot=${allapot}/>
       ${reteg}
     </div>`;
   }
   if (ful === 'jegyzetek') {
-    return html`<div className="verem verem--nagy">
+    return html`<div className="verem verem--nagy van-alsosav">
       ${fej}
       ${fulek}
       <${Jegyzetfuzet} allapot=${allapot} fuzet=${fuzet} onAnyag=${megnyitas.nyit}/>
+      <${DobasSajatNaploval} allapot=${allapot}/>
       ${reteg}
     </div>`;
   }
@@ -167,7 +170,6 @@ function KampanyTartalom({ allapot, ful }) {
 
 function KampanyFo({ allapot, fulek, reteg }) {
   const [dobasok, naploz] = useDobasok(allapot);
-  const [dobasNyitva, setDobasNyitva] = useState(false);
   const k = allapot.kampany;
   // a csapat kártyái: a hősök, alattuk a kampányhoz rendelt karakter-szintű NJK-k (7.2)
   const csapatKartya = (c) => {
@@ -198,14 +200,24 @@ function KampanyFo({ allapot, fulek, reteg }) {
     <${JatekosNjkPanel} allapot=${allapot} naploz=${naploz}/>
     ${k.sajat_szerep === 'mester' ? html`<${UjKampanyKarakter} kampanyId=${k.id} nagy=${true} onLetrejott=${(c) => navigal('/jatekos/karakter/' + c.id + '/keszites')}/>` : null}
     <${K.Panel} title="Dobásnapló"><${KampanyNaplo} allapot=${allapot} dobasok=${dobasok}/><//>
-    <div className="alsosav">
-      <${K.Button} variant="primary" size="lg" onClick=${() => setDobasNyitva(true)} icon=${html`<${Ikon} nev="kocka" meret=${20}/>`}>Dobás<//>
-    </div>
-    ${dobasNyitva ? html`<${Parbeszed} cim="Dobás" onBezar=${() => setDobasNyitva(false)}>
-      <${DobasPanel} allapot=${allapot} naploz=${naploz} nagy=${true}/>
-    <//>` : null}
+    <${DobasSav} allapot=${allapot} naploz=${naploz}/>
     ${reteg}
   </div>`;
+}
+
+// A kampánynézet minden fülén ott a Dobás gomb (7.4): a Próba lap a karakterrel, vagy gyorsdobás.
+function DobasSav({ allapot, naploz }) {
+  const [nyitva, setNyitva] = useState(false);
+  return html`<div className="alsosav">
+      <${K.Button} variant="primary" size="lg" onClick=${() => setNyitva(true)} icon=${html`<${Ikon} nev="kocka" meret=${20}/>`}>Dobás<//>
+    </div>
+    ${nyitva ? html`<${Parbeszed} cim="Dobás" onBezar=${() => setNyitva(false)}>
+      <${DobasPanel} allapot=${allapot} naploz=${naploz} nagy=${true}/>
+    <//>` : null}`;
+}
+function DobasSajatNaploval({ allapot }) {
+  const [, naploz] = useDobasok(allapot);
+  return html`<${DobasSav} allapot=${allapot} naploz=${naploz}/>`;
 }
 
 function KarakterOldal({ id }) {

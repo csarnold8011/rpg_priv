@@ -23,6 +23,8 @@ import * as B6 from '../kampany/bolt.js';
 import { useJegyzetfuzet, Jegyzetfuzet } from './jegyzetfuzet.js';
 import { KarakterKep } from './kepek.js';
 import { fokuszNevLapbol } from './proba.js';
+import { GyorsDobas, NjkProbaParbeszed, SpontanNjkParbeszed, JatekNjkPanel } from './jatekkozben.js';
+import { ujUrlap } from '../jatek/probakeres.js';
 import * as A from '../kampany/alkalom.js';
 import * as E from '../kampany/elem.js';
 import * as KL from '../kampany/kaland.js';
@@ -178,6 +180,9 @@ function JatekTartalom({ allapot, prep, cel, Oldalfej, dm }) {
   const [kerendo, setKerendo] = useState(null); // a Próbák panelnek átadott kérés
   const [naploFul, setNaploFul] = useState('naplo');
   const [lezaras, setLezaras] = useState(false);
+  const [njkProba, setNjkProba] = useState(null); // 7.4: a próba célja ({ tipus, sor | karakter | id })
+  const [spontan, setSpontan] = useState(false);
+  const { uzen } = useApp();
   const ix = prep.ix;
   const adat = alk.a ? alk.a.adat : A.adatNorm({});
   const kalandok = prep.adat ? A.kampanyKalandjai(prep.adat.elemek, ix, k.id) : [];
@@ -195,6 +200,23 @@ function JatekTartalom({ allapot, prep, cel, Oldalfej, dm }) {
     setNezett('');
   };
   const kovetkezo = kaland && mutatott ? A.kovetkezoJelenet(kaland, prep.adat.elemek, ix, adat, mutatott) : null;
+  // a megnézett jelenet NJK-i (a Játék nézet NJK panelén elöl)
+  const jelenetNjk = useMemo(() => {
+    const j = mutatott ? ix.get(mutatott) : null;
+    return new Set(j ? JL.lenyekNorm(E.megjelenitett(j, ix).lenyek).filter((l) => l.forras === 'njk' && l.ref_id).map((l) => l.ref_id) : []);
+  }, [mutatott, prep.adat]);
+  // 7.4: az NJK ellenpróbája a hősök ellen a próbakérésbe kerül (ellenfélként)
+  const ellenproba = ({ tul, fokusz, bonusz, nev }) => {
+    setNjkProba(null);
+    setKerendo({ ...ujUrlap(k.beallitasok, 'ellen'), tulajdonsag: tul, fokuszok: fokusz ? [fokusz] : [], ellenfel_nev: nev, ellenfel_bonusz: bonusz });
+    uzen('Az ellenpróba a Próbák panelen vár a kiküldésre.');
+  };
+  // 7.4: a spontán NJK futó alkalomban a fontos szereplők közé (és az itt szereplők közé) kerül
+  const spontanKesz = (n) => {
+    setSpontan(false);
+    if (alk.fut) alk.ment((x) => ({ ...x, adat: A.szereplokFelvetele(x.adat, [{ tipus: 'njk', ref_id: n.id, nev: n.nev }]) }));
+    uzen(n.nev + ' az NJK-tárba került, a kampányhoz rendelve' + (alk.fut ? ', és a fontos szereplők közé.' : '.'));
+  };
 
   return html`<div className="jatek">
     <${Oldalfej} cim=${'Játék: ' + k.cim} vissza=${['#/dm/kampany/' + k.id, k.cim]}>
@@ -214,13 +236,15 @@ function JatekTartalom({ allapot, prep, cel, Oldalfej, dm }) {
         ${mutatott ? html`<${JelenetKartya} key=${mutatott} jelenet=${ix.get(mutatott)} prep=${prep} cel=${cel} allapot=${allapot} adat=${adat}
             fut=${alk.fut} aktualis=${mutatott === aktualis} kovetkezo=${kovetkezo} dm=${dm}
             onAktualis=${() => legyenAktualis(mutatott)} onAllapot=${(x) => allit(mutatott, x)} onNez=${setNezett}
-            onProba=${(p) => setKerendo(JL.probaUrlap(p))}/>`
+            onProba=${(p) => setKerendo(JL.probaUrlap(p))} onLenyProba=${setNjkProba}/>`
           : html`<${K.Panel} title="Jelenet"><p className="halvany">${kalandok.length ? 'Válassz jelenetet a bal oldali fában. Futó alkalomban az „Ez az aktuális” gombbal kezdődik, és a hozzá tartozó események mellé kerülnek.'
             : 'A kampánynak még nincs kalandja. A Kampányépítő Kalandok fülén készíthetsz kalandot, részeket és jeleneteket.'}</p><//>`}
         <${ProbakPanel} allapot=${allapot} naploz=${naploz} kerendo=${kerendo} onKerendo=${setKerendo}/>
         <${FutoCsatak} allapot=${allapot}/>
       </section>
       <aside className="jatek__jobb" aria-label="Csapat és napló">
+        <${K.Panel} title="Gyorsdobás"><${GyorsDobas} allapot=${allapot} naploz=${naploz} dm=${true}/><//>
+        <${JatekNjkPanel} allapot=${allapot} jelenetben=${jelenetNjk} onProba=${setNjkProba} onUj=${() => setSpontan(true)}/>
         <${CsapatAllapot} allapot=${allapot}/>
         <${KasszaPanel} allapot=${allapot} dm=${true} kompakt=${true}/>
         <${BoltokPanel} allapot=${allapot} prep=${prep}/>
@@ -237,6 +261,9 @@ function JatekTartalom({ allapot, prep, cel, Oldalfej, dm }) {
         <//>
       </aside>
     </div>`}
+    ${njkProba ? html`<${NjkProbaParbeszed} cel=${njkProba} allapot=${allapot} naploz=${naploz} onBezar=${() => setNjkProba(null)}
+      onEllenproba=${ellenproba}/>` : null}
+    ${spontan ? html`<${SpontanNjkParbeszed} allapot=${allapot} onBezar=${() => setSpontan(false)} onKesz=${spontanKesz}/>` : null}
     ${lezaras && alk.a ? html`<${LezarasParbeszed} alk=${alk} allapot=${allapot} prep=${prep} jelenetNev=${jelenetNev} onBezar=${() => setLezaras(false)}
       onKesz=${(x) => { setLezaras(false); navigal(naploUt(k.id, x.id)); }}/>` : null}
   </div>`;
@@ -337,7 +364,7 @@ function Szakasz({ cim, children, nyitva = true }) {
   return html`<details className="jelenetresz" open=${nyitva}><summary className="jelenetresz__cim">${cim}</summary><div className="verem verem--kicsi">${children}</div></details>`;
 }
 
-function JelenetKartya({ jelenet, prep, cel, allapot, adat, fut, aktualis, kovetkezo, dm, onAktualis, onAllapot, onNez, onProba }) {
+function JelenetKartya({ jelenet, prep, cel, allapot, adat, fut, aktualis, kovetkezo, dm, onAktualis, onAllapot, onNez, onProba, onLenyProba }) {
   const { szabalyok } = useApp();
   const lapok = lapokBol(szabalyok);
   const ix = prep.ix;
@@ -364,6 +391,13 @@ function JelenetKartya({ jelenet, prep, cel, allapot, adat, fut, aktualis, kovet
   const xpErtek = JL.jelenetXp(a);
   const szornyNev = (id) => ((lapok['Szörnyek'] || []).find((s) => s.id === id) || {}).nev_hu;
   const njkNev = (id) => ((allapot.njkk || []).find((n) => n.id === id) || {}).nev;
+  // 7.4: gyors próba a jelenet NJK-jára vagy lényére
+  const lenyProbaCel = (l) => {
+    if (!onLenyProba || !l.ref_id) return null;
+    if (l.forras === 'njk') { const n = (allapot.njkk || []).find((x) => x.id === l.ref_id); return n ? { tipus: 'njk', sor: n } : null; }
+    if (l.forras === 'szorny' && szornyNev(l.ref_id)) return { tipus: 'szorny', id: l.ref_id, nev: l.nev || szornyNev(l.ref_id) };
+    return null;
+  };
   const kalandja = KL.kalandja(jelenet, ix);
   const reszlet = kalandja && kalandja.id !== jelenet.szulo_id && ix.get(jelenet.szulo_id) ? E.nev(ix.get(jelenet.szulo_id), ix) : '';
   return html`<article className=${'jelenetkartya' + (aktualis ? ' jelenetkartya--aktualis' : '')}>
@@ -413,7 +447,8 @@ function JelenetKartya({ jelenet, prep, cel, allapot, adat, fut, aktualis, kovet
         <span>${l.forras === 'njk' && l.ref_id ? html`<a href=${'#/dm/njk/' + l.ref_id}>${njkNev(l.ref_id) || l.nev || 'NJK'}</a>`
           : l.forras === 'szorny' && l.ref_id ? html`<a href=${'#/dm/bestiarium/' + l.ref_id}>${szornyNev(l.ref_id) || l.nev || 'lény'}</a>` : l.nev}
           ${l.db > 1 ? ' ×' + l.db : ''}${l.jegyzet ? html` <span className="halvany kicsi">${l.jegyzet}</span>` : null}</span>
-        <span className="halvany kicsi">${JL.LENY_FORRASOK[l.forras]}</span></li>`)}</ul>` : null}
+        <span className="sorlista__muvelet"><span className="halvany kicsi">${JL.LENY_FORRASOK[l.forras]}</span>
+          ${lenyProbaCel(l) ? html`<${K.Button} size="sm" onClick=${() => onLenyProba(lenyProbaCel(l))}>Próba<//>` : null}</span></li>`)}</ul>` : null}
       ${kihivasok.map((k) => html`<p key=${k.id} className="szoveg kicsi"><strong>${JL.KIHIVAS_FAJTAK[k.fajta]}: ${k.nev}</strong>${k.leiras ? ' ' + k.leiras : ''}</p>`)}
     <//>` : null}
     ${probak.length ? html`<${Szakasz} cim=${'Előkészített próbák (' + probak.length + ')'}>
