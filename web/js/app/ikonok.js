@@ -36,6 +36,14 @@ const UTAK = {
   sablon: html`<rect x="7.5" y="3.5" width="12" height="14" rx="1.5"/><path d="M4.5 7v11.5A2 2 0 0 0 6.5 20.5H15"/><path d="M10.5 8h6M10.5 11.5h6M10.5 15h3.5"/>`,
   // vázlattoll (Kampányépítő), ideiglenes rajz
   toll: html`<path d="M19.5 4.5c-6 1-10.5 5.5-12 11.5l-1.5 4 4-1.5c6-1.5 10.5-6 11.5-12z"/><path d="M6 20l5-5M13 7.5l3.5 3.5"/>`,
+  // nagyító (kereső), 7.5
+  kereses: html`<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/>`,
+  // gombostű (Kitűzés a Kéznél listára), 7.5
+  tu: html`<path d="M9 4.5h6M10 4.5v5.5l-3 3.5h10l-3-3.5V4.5M12 14v6"/>`,
+  // bolt (üzlet ponyvával), 7.5
+  bolt: html`<path d="M4.5 9.5V19.5h15V9.5"/><path d="M3.5 9.5 5.5 4.5h13l2 5c0 1.4-1.1 2.5-2.5 2.5S15.5 10.9 15.5 9.5c0 1.4-1.1 2.5-2.5 2.5h-2c-1.4 0-2.5-1.1-2.5-2.5C8.5 10.9 7.4 12 6 12S3.5 10.9 3.5 9.5z"/><path d="M10 19.5v-4.5h4v4.5"/>`,
+  // erszény (csapatkassza), 7.5
+  erszeny: html`<path d="M9 4.5h6l-1.5 3h-3z"/><path d="M10.5 7.5C6.5 9 4.5 12.5 4.5 15.5c0 2.8 2.2 4 7.5 4s7.5-1.2 7.5-4c0-3-2-6.5-6-8"/><path d="M12 11v5M10.5 12.5h2.25a1.25 1.25 0 0 1 0 2.5H10.5"/>`,
   karom: html`<path d="M6 4.5c3.5 3 5 7.5 4 15M11.5 4c3 3.5 4.2 8 3.2 15.5M17 4.5c2.3 3.5 3 7.5 2 13"/>`
 };
 

@@ -108,9 +108,45 @@ export function adatNorm(x) {
     }),
     szereplok: lista(o.szereplok).map(szereploNorm),
     szalak: lista(o.szalak).map(szalNorm),
-    osszefoglalo: osszefoglaloNorm(o.osszefoglalo)
+    osszefoglalo: osszefoglaloNorm(o.osszefoglalo),
+    kezenel: kezenelNorm(o.kezenel)
   };
 }
+
+// ---------- A „Kéznél” lista (7.5): az alkalomra kitűzött elemek, a következő alkalom örökli ----------
+
+// Egy tétel: { forras, id, nev, tipus }. forras: elem (Kampányépítő), njk (NJK-tár), karakter (hős vagy karakter-szintű
+// NJK), szorny (Bestiárium), osszecsapas, anyag (kiosztott anyag). A név és a típus csak a megjelenítéshez (ha a forrás
+// közben törlődött, a lista így is olvasható marad).
+export const KEZENEL_FORRASOK = ['elem', 'njk', 'karakter', 'szorny', 'osszecsapas', 'anyag'];
+export const MAX_KEZENEL = 40;
+export const kezenelKulcs = (t) => obj(t).forras + ':' + obj(t).id;
+export function kezenelNorm(x) {
+  const latott = new Set();
+  return lista(x).map(obj).filter((t) => KEZENEL_FORRASOK.includes(t.forras) && szoveg(t.id).trim())
+    .map((t) => ({ forras: t.forras, id: szoveg(t.id).trim(), nev: vag(t.nev, 120), tipus: vag(t.tipus, 40) }))
+    .filter((t) => { const k = kezenelKulcs(t); if (latott.has(k)) return false; latott.add(k); return true; })
+    .slice(0, MAX_KEZENEL);
+}
+export const kezenelVanE = (adat, t) => kezenelNorm(obj(adat).kezenel).some((x) => kezenelKulcs(x) === kezenelKulcs(t));
+// Kitűzés (a lista végére; ha már rajta van, a nevét frissíti). Új adatot ad.
+export function kituz(adat, t) {
+  const a = adatNorm(adat);
+  const uj = kezenelNorm([t])[0];
+  if (!uj) return a;
+  const i = a.kezenel.findIndex((x) => kezenelKulcs(x) === kezenelKulcs(uj));
+  if (i >= 0) a.kezenel[i] = { ...a.kezenel[i], nev: uj.nev || a.kezenel[i].nev, tipus: uj.tipus || a.kezenel[i].tipus };
+  else if (a.kezenel.length < MAX_KEZENEL) a.kezenel = a.kezenel.concat([uj]);
+  return a;
+}
+export function levesz(adat, kulcs) {
+  const a = adatNorm(adat);
+  a.kezenel = a.kezenel.filter((x) => kezenelKulcs(x) !== kulcs);
+  return a;
+}
+export function kezenelUrites(adat) { return { ...adatNorm(adat), kezenel: [] }; }
+// Két lista összefésülése (az első sorrendjében, a második újdonságaival); az alkalom nélküli előkészítés listájához.
+export const kezenelOsszefesul = (a, b) => kezenelNorm(lista(a).concat(lista(b)));
 
 export function alkalomNorm(x) {
   const o = obj(x);
@@ -127,13 +163,14 @@ export const futE = (a) => !!a && a.allapot !== 'lezart';
 // ---------- Új alkalom ----------
 
 // Az előző alkalomtól öröklött játékállapot: jelenetek és ütemek állapota, a kiválasztott kaland és jelenet, a fontos
-// szereplők, a nyitott szálak. Az eseménynapló, a gyorsjegyzetek és az összefoglaló üresen indul.
+// szereplők, a nyitott szálak, a „Kéznél” lista. Az eseménynapló, a gyorsjegyzetek és az összefoglaló üresen indul.
 export function atvitel(elozoAdat) {
   const e = adatNorm(elozoAdat);
   return {
     ...adatNorm({}),
     kaland_id: e.kaland_id, aktualis: e.aktualis, jelenetek: { ...e.jelenetek }, utemek: { ...e.utemek },
-    szereplok: e.szereplok.map((x) => ({ ...x })), szalak: e.szalak.filter((s) => s.allapot !== 'lezart').map((s) => ({ ...s }))
+    szereplok: e.szereplok.map((x) => ({ ...x })), szalak: e.szalak.filter((s) => s.allapot !== 'lezart').map((s) => ({ ...s })),
+    kezenel: e.kezenel.map((x) => ({ ...x }))
   };
 }
 

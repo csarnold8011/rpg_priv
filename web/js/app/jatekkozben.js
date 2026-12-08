@@ -149,10 +149,10 @@ function TulajdonsagRacs({ ertek, set }) {
 }
 
 // onKesz(njk): a létrejött NJK (a hívó a fontos szereplők közé veszi).
-export function SpontanNjkParbeszed({ allapot, onBezar, onKesz }) {
+export function SpontanNjkParbeszed({ allapot, onBezar, onKesz, kezdoNev = '' }) {
   const { api, szabalyok, sync } = useApp();
   const lapok = lapokBol(szabalyok) || {};
-  const [nev, setNev] = useState('');
+  const [nev, setNev] = useState(kezdoNev);
   const [szerep, setSzerep] = useState('semleges');
   const [minta, setMinta] = useState('tulajdonsag');
   const [tul, setTul] = useState({});
@@ -233,7 +233,7 @@ export function SpontanNjkParbeszed({ allapot, onBezar, onKesz }) {
 const MUTATOTT = 6;
 
 // jelenetben: a megnézett jelenet NJK-azonosítói (elöl, jellel). onProba(cel), onUj(): a szülő nyitja a párbeszédeket.
-export function JatekNjkPanel({ allapot, jelenetben, onProba, onUj }) {
+export function JatekNjkPanel({ allapot, jelenetben, onProba, onUj, onNyit, cimNelkul }) {
   const { szabalyok } = useApp();
   const lapok = lapokBol(szabalyok);
   const [mind, setMind] = useState(false);
@@ -252,7 +252,7 @@ export function JatekNjkPanel({ allapot, jelenetben, onProba, onUj }) {
     const nz = lenyNezet({ tipus: 'njk', sor: s.n }, lapok);
     return nz ? `Egészség ${nz.egeszseg.aktualis}/${nz.egeszseg.ertek}` : '';
   };
-  return html`<${K.Panel} title="NJK-k" actions=${html`<${K.Button} size="sm" variant="secondary" onClick=${onUj}
+  return html`<${K.Panel} title=${cimNelkul ? undefined : 'NJK-k'} actions=${html`<${K.Button} size="sm" variant="secondary" onClick=${onUj}
       icon=${html`<${Ikon} nev="plusz" meret=${18}/>`}>Spontán NJK<//>`}>
     <div className="verem verem--kicsi">
       ${sorok.length > MUTATOTT ? html`<${K.TextField} label="Keresés" value=${keres} onChange=${(e) => setKeres(e.target.value)} placeholder="NJK neve"/>` : null}
@@ -260,7 +260,8 @@ export function JatekNjkPanel({ allapot, jelenetben, onProba, onUj }) {
         <div className="nevsor">
           <${KarakterKep} kep=${s.kep} nev=${s.nev}/>
           <div>
-            <a className="sorlista__nev" href=${s.href}>${s.nev}</a>
+            ${onNyit ? html`<button type="button" className="szoveggomb sorlista__nev" onClick=${() => onNyit(s)}>${s.nev}</button>`
+              : html`<a className="sorlista__nev" href=${s.href}>${s.nev}</a>`}
             ${bent.has(s.id) ? html` <${K.Badge} tone="accent">a jelenetben<//>` : null}
             <div className="halvany kicsi">${[s.fajta, egeszseg(s)].filter(Boolean).join(' · ')}</div>
           </div>

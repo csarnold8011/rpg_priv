@@ -124,7 +124,7 @@ export function DmFelulet({ ut }) {
     aria-current=${aktiv ? 'page' : undefined}><${Ikon} nev=${ikon} meret=${20}/><span>${felirat}</span></a>`;
 
   return html`<${DmKontextus.Provider} value=${dm}>
-    <div className="dm">
+    <div className=${'dm' + (oldal === 'kampany' && azon && ut[2] === 'jatek' ? ' dm--teljes' : '')}>
       <header className="fejlec">
         <button type="button" className="ikongomb fejlec__menu" aria-label="Menü" aria-expanded=${menu} onClick=${() => setMenu(!menu)}>
           <${Ikon} nev=${menu ? 'bezar' : 'menu'}/>
