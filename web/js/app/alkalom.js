@@ -370,11 +370,14 @@ function JatekTartalom({ allapot, prep, cel, Oldalfej, dm }) {
   </div>`;
 }
 
-// A Csata eszköz a fiókban: a futó csaták és a kampány összecsapásai.
+// A Csata eszköz a fiókban: gyors csata, a futó csaták és a kampány összecsapásai.
 function CsataEszkoz({ allapot, onNyit }) {
+  const [gyors, setGyors] = useState(false);
   const futo = (allapot.csatak || []).filter((c) => c.allapot !== 'lezart');
   const lista = (allapot.osszecsapasok || []);
   return html`<div className="verem">
+    <div><${K.Button} size="sm" variant="secondary" onClick=${() => setGyors(true)}
+      icon=${html`<${Ikon} nev="plusz" meret=${20}/>`}>Gyors csata<//></div>
     <${FutoCsatak} allapot=${allapot}/>
     <${K.Panel} title="Összecsapások">${lista.length ? html`<ul className="sorlista">${lista.map((o) => {
       const f = futo.find((c) => c.osszecsapas_id === o.id);
@@ -383,6 +386,8 @@ function CsataEszkoz({ allapot, onNyit }) {
         ${f ? html`<${K.Badge} tone="warning">fut<//>` : null}
       </li>`;
     })}</ul>` : html`<p className="halvany kicsi">A kampánynak még nincs összecsapása. A Bestiáriumból vagy az NJK-k „Csatába” gombjával készíthetsz.</p>`}<//>
+    ${gyors ? html`<${CsataInditasParbeszed} allapot=${allapot} onBezar=${() => setGyors(false)}
+      onKesz=${(cs) => { setGyors(false); navigal(csataUt(allapot.kampany.id, cs.id)); }}/>` : null}
   </div>`;
 }
 
