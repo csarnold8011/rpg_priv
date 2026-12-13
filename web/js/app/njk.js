@@ -11,6 +11,7 @@ import { KarakterKep, KepFeltolto } from './kepek.js';
 import { ProbaLap } from './proba.js';
 import * as LN from '../jatek/leny.js';
 import * as N from '../jatek/njk.js';
+import { varazslatAdat } from '../jatek/csatamuvelet.js';
 import { BEEPITETT_IDK, vanBeepitett, statblokkBeepitett } from '../karakter/fegyver.js';
 import * as SZ from '../kampany/szereplo.js';
 import { usePrep } from './epito.js';
@@ -649,6 +650,7 @@ function StatblokkSzerk({ sb, setSb, lapok, rovid }) {
       <p className="halvany kicsi">A Mágiapont és a Varázserő üresen hagyható (nem varázsló lény). A Védekezés és a Sebesség az alapérték; az erősítés Ügyességét a felület hozzászámolja.</p>
     </div>
     <${TamadasSzerk} sb=${sb} setSb=${setSb} lapok=${lapok} fokuszNev=${fokuszNev}/>
+    <${VarazslatSzerk} sb=${sb} setSb=${setSb} lapok=${lapok} fokuszNev=${fokuszNev}/>
     <div>
       <div className="cimke">Talentumok</div>
       <ul className="egyszeru-lista">${(sb.talentumok || []).map((t, i) => html`<li key=${t.id + i} className="sorban sorban--kozep">
@@ -665,6 +667,47 @@ function StatblokkSzerk({ sb, setSb, lapok, rovid }) {
         <${K.Button} disabled=${!ujTalentum} onClick=${() => { setSb((s) => { s.talentumok = (s.talentumok || []).concat([{ id: ujTalentum, fok: 1 }]); return s; }); setUjTalentum(''); }}>Hozzáadás<//>
       </div>
     </div>`}
+  </div>`;
+}
+
+// A könyvek varázslatai a statblokkba: a csata Varázslat gombja ezekből dolgozik.
+function VarazslatSzerk({ sb, setSb, lapok, fokuszNev }) {
+  const [arkId, setArkId] = useState('');
+  const [vId, setVId] = useState('');
+  const osszes = lapok['Varázslatok'] || [];
+  const arkanumok = (lapok['Arkánumok'] || []).filter((a) => osszes.some((v) => v.arkanum === a.id))
+    .slice().sort((a, b) => String(a.nev_hu).localeCompare(String(b.nev_hu), 'hu'));
+  const sajat = sb.varazslatok || [];
+  const arkanum = (id) => arkanumok.find((a) => a.id === id);
+  const arkFokusz = (a) => { let r = a && a.reszletek; if (typeof r === 'string') { try { r = JSON.parse(r); } catch (e) { r = null; } } return (r && r.fokusz) || ''; };
+  const adatSzoveg = (e) => {
+    const v = varazslatAdat(e);
+    return [arkanum(e.arkanum) ? megjelenitettNev(arkanum(e.arkanum)) : '', `${v.mp.min}${v.mp.plusz ? '+' : (v.mp.max > v.mp.min ? ' és ' + v.mp.max + ' között' : '')} MP`,
+      v.celertek === null ? '' : `célszám ${v.celertek}`, e.forras].filter(Boolean).join(' · ');
+  };
+  const valaszthato = osszes.filter((v) => v.arkanum === arkId && !sajat.some((x) => x.id === v.id));
+  // az arkánum fókusza hozzáadódik a varázsdobáshoz: ami hiányzik, egy gombbal felvehető
+  const hianyzo = [...new Set(sajat.map((x) => arkFokusz(arkanum((osszes.find((v) => v.id === x.id) || {}).arkanum))))]
+    .filter((f) => f && !(sb.fokuszok || []).includes(f));
+  return html`<div>
+    <div className="cimke">Varázslatok <${Sugo} cim="Varázslatok">A csatában a Varázslat gomb ezeket kínálja fel. A varázsdobás Intelligencia és az arkánum fókusza. Az üres Varázserő 10 + Akaraterő + fókusz.<//></div>
+    <ul className="egyszeru-lista">${sajat.map((x, i) => {
+      const e = osszes.find((v) => v.id === x.id);
+      return html`<li key=${(x.id || x.nev_en) + i} className="sorban sorban--kozep">
+        <span><strong>${e ? megjelenitettNev(e) : (x.nev_en || x.id)}</strong> <span className="halvany kicsi">${e ? adatSzoveg(e) : 'nincs a varázslatok között, csatában nem használható'}</span></span>
+        <${K.Button} size="sm" variant="quiet" onClick=${() => setSb((s) => { s.varazslatok = s.varazslatok.filter((y, j) => j !== i); return s; })}>Törlés<//>
+      </li>`;
+    })}${!sajat.length ? html`<li className="halvany kicsi">nincs</li>` : null}</ul>
+    <div className="sorban">
+      <${Valaszto} label="Arkánum" value=${arkId} onChange=${(x) => { setArkId(x); setVId(''); }} ures="Válassz…"
+        opciok=${arkanumok.map((a) => ({ value: a.id, label: megjelenitettNev(a) }))}/>
+      <${Valaszto} label="Varázslat" value=${vId} onChange=${setVId} ures=${arkId ? 'Válassz…' : 'előbb az arkánum'}
+        opciok=${valaszthato.map((v) => ({ value: v.id, label: `${megjelenitettNev(v)} · ${varazslatAdat(v).mp.min} MP` }))}/>
+      <${K.Button} disabled=${!vId} onClick=${() => { const e = osszes.find((v) => v.id === vId); setSb((s) => { s.varazslatok = (s.varazslatok || []).concat([{ id: vId, nev_en: (e && e.nev_en) || '' }]); return s; }); setVId(''); }}>Hozzáadás<//>
+    </div>
+    ${hianyzo.length ? html`<div className="gombsor">${hianyzo.map((f) => html`<${K.Button} key=${f} size="sm" variant="secondary"
+      onClick=${() => setSb((s) => { s.fokuszok = (s.fokuszok || []).concat([f]); return s; })}>+ fókusz: ${fokuszNev(f)}<//>`)}</div>` : null}
+    ${sajat.length && (sb.magiapont === undefined || sb.magiapont === null) ? html`<p className="sugo">Add meg a Mágiapontot a Harci értékeknél, különben a csata nem vonja le a varázslatok árát.</p>` : null}
   </div>`;
 }
 
