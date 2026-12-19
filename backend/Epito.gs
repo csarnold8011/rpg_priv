@@ -427,9 +427,12 @@ function elemKepei_(elemek) {
   return ki;
 }
 
-// action: element.image.add (DM)   adat: { kep, belyeg? }  (base64 JPEG)  → { kep: { kep, belyeg } }
+// action: element.image.add (DM)   adat: { kep, belyeg? }  (base64 JPEG)  vagy { pdf, belyeg }  (base64 PDF és JPEG bélyeg)
+//   → { kep: { kep, belyeg } }
 // Csak a fájlokat hozza létre; az elem adatába a felület írja be (element.save), mert a képlista öröklődhet.
+const MAX_PDF_MERET = 14000000; // base64 karakter, kb. 10 MB PDF
 function elemKepFeltoltese_(a, felh) {
+  if (a.pdf) return elemPdfFeltoltese_(a, felh);
   if (!a.kep) throw hiba_('hianyzo_adat', 'Hiányzik a kép.');
   if (String(a.kep).length > MAX_KEP_MERET || String(a.belyeg || '').length > MAX_KEP_MERET) throw hiba_('tul_nagy', 'A kép túl nagy.');
   const mappa = kampanyKepMappa_();
@@ -439,6 +442,21 @@ function elemKepFeltoltese_(a, felh) {
   };
   const kep = fajl(a.kep, 'kep').getId();
   const belyeg = a.belyeg ? fajl(a.belyeg, 'belyeg').getId() : kep;
+  valtozasNaplozasa_(felh, 'elem.kep', kep, 0, 1);
+  return { kep: { kep: kep, belyeg: belyeg } };
+}
+
+function elemPdfFeltoltese_(a, felh) {
+  if (String(a.pdf).length > MAX_PDF_MERET) throw hiba_('tul_nagy', 'A PDF túl nagy (legfeljebb 10 MB).');
+  if (String(a.belyeg || '').length > MAX_KEP_MERET) throw hiba_('tul_nagy', 'A bélyegkép túl nagy.');
+  const bajtok = Utilities.base64Decode(String(a.pdf));
+  // %PDF fejléc: csak valódi PDF kerülhet a mappába
+  if (bajtok.length < 5 || bajtok[0] !== 37 || bajtok[1] !== 80 || bajtok[2] !== 68 || bajtok[3] !== 70) throw hiba_('ervenytelen', 'Ez nem PDF fájl.');
+  const mappa = kampanyKepMappa_();
+  const azon = 'dok_' + Utilities.getUuid().slice(0, 8);
+  const kep = mappa.createFile(Utilities.newBlob(bajtok, 'application/pdf', azon + '.pdf')).getId();
+  const belyeg = a.belyeg
+    ? mappa.createFile(Utilities.newBlob(Utilities.base64Decode(String(a.belyeg)), 'image/jpeg', azon + '_belyeg.jpg')).getId() : kep;
   valtozasNaplozasa_(felh, 'elem.kep', kep, 0, 1);
   return { kep: { kep: kep, belyeg: belyeg } };
 }

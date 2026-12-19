@@ -490,7 +490,7 @@ export function AnyagokPanel({ elem, ix, valt, cel }) {
   const info = E.mezoErtek(elem, 'anyagok', ix);
   const lista = A.anyagokNorm(info.ertek);
   const allit = (l) => valt(E.mezoBeallit(elem, 'anyagok', l, ix));
-  const forrasKepek = ((E.mezoErtek(elem, 'kepek', ix).ertek) || []).filter((k) => k && k.kep);
+  const forrasKepek = ((E.mezoErtek(elem, 'kepek', ix).ertek) || []).filter((k) => k && k.kep && !k.pdf);
   const nev = E.nev(elem, ix);
   const ment = () => {
     const v = A.anyagNorm(szerk.vazlat);

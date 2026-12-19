@@ -81,6 +81,47 @@ export async function kepBetoltes(api, id) {
   if (t) { memoria.set(id, t); return t; }
   return letoltes(api, id);
 }
+// ---- PDF dokumentumok (az elemek „Képek” mezőjében, 2026. december) ----
+// A PDF nem kerül az eszköz tárába (nagy lehet): egyszer töltődik le image.get-tel, és a lap bezárásáig blob URL-ként él.
+const pdfMemoria = new Map(); // id → blob URL
+export function pdfElore(id, fajl) { if (id && fajl) pdfMemoria.set(id, URL.createObjectURL(fajl)); }
+export async function pdfBetoltes(api, id) {
+  if (!id) return null;
+  if (pdfMemoria.has(id)) return pdfMemoria.get(id);
+  const v = await api.hivas('image.get', { idk: [id] });
+  const b64 = (v.kepek || {})[id];
+  if (!b64) return null;
+  const bin = atob(b64);
+  const bajtok = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bajtok[i] = bin.charCodeAt(i);
+  const url = URL.createObjectURL(new Blob([bajtok], { type: 'application/pdf' }));
+  pdfMemoria.set(id, url);
+  return url;
+}
+
+// A PDF megnyitása párbeszédben: beágyazott nézet (asztali böngészőben), alatta megnyitás új lapon és letöltés
+// (telefonon a böngésző a PDF-et általában csak így mutatja).
+export function PdfAblak({ k, onBezar }) {
+  const { api } = useApp();
+  const [url, setUrl] = useState(() => pdfMemoria.get(k.kep) || null);
+  const [hiba, setHiba] = useState(null);
+  useEffect(() => {
+    let el = true;
+    if (!url) pdfBetoltes(api, k.kep).then((u) => { if (el) { if (u) setUrl(u); else setHiba('A dokumentum nem tölthető le.'); } })
+      .catch((e) => { if (el) setHiba(e.kod === 'halozat' ? 'Nincs kapcsolat a szerverrel.' : (e.message || String(e))); });
+    return () => { el = false; };
+  }, [k.kep]);
+  const nev = (k.cim || 'dokumentum').replace(/[^\p{L}\p{N} ._-]/gu, '').trim() || 'dokumentum';
+  return html`<${Parbeszed} cim=${k.cim || 'Dokumentum'} onBezar=${onBezar}>
+    ${hiba ? html`<${Uzenet}>${hiba}<//>` : url ? html`<div className="verem verem--kicsi">
+      <iframe className="elemkep__pdf" src=${url} title=${k.cim || 'Dokumentum'}></iframe>
+      <div className="sorban">
+        <a className="szoveggomb" href=${url} target="_blank" rel="noopener">Megnyitás új lapon</a>
+        <a className="szoveggomb" href=${url} download=${nev + '.pdf'}>Letöltés</a>
+      </div></div>` : html`<p className="halvany">A dokumentum betöltése…</p>`}
+  <//>`;
+}
+
 // Feltöltés után a saját képet rögtön a tárba tesszük (nem kell letölteni).
 export function kepElore(id, url) { if (id && url) { memoria.set(id, url); tarIr(id, url); } }
 

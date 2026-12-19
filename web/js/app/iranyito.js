@@ -10,7 +10,7 @@ import { CsataInditasParbeszed, csataUt } from './csata.js';
 import { AnyagNezet, Kivetito } from './anyagok.js';
 import { KiosztomGomb } from './kioszt.js';
 import { BoltGomb } from './vasarlas.js';
-import { KarakterKep, useKep } from './kepek.js';
+import { KarakterKep, useKep, PdfAblak } from './kepek.js';
 import { useLapok } from './probakeres.js';
 import { elemUt } from './epito.js';
 import * as I from '../jatek/iranyito.js';
@@ -317,10 +317,13 @@ function Titok({ szoveg }) {
 
 function ElemKep({ k, onKivetit }) {
   const url = useKep(k.belyeg || k.kep);
+  const [pdf, setPdf] = useState(false);
   return html`<li className="fiokkep">
     ${url ? html`<img src=${url} alt=${k.cim || 'Kép'}/>` : html`<span className="halvany kicsi">a kép betöltése…</span>`}
-    <div className="fiokkep__lab"><span className="kicsi">${k.cim || (k.terkep ? 'Térkép' : 'Kép')}</span>
-      <${K.Button} size="sm" variant="quiet" onClick=${onKivetit}>Kivetítés<//></div>
+    <div className="fiokkep__lab"><span className="kicsi">${k.cim || (k.pdf ? 'Dokumentum' : k.terkep ? 'Térkép' : 'Kép')}</span>
+      ${k.pdf ? html`<${K.Button} size="sm" variant="quiet" onClick=${() => setPdf(true)}>Megnyitás<//>`
+        : html`<${K.Button} size="sm" variant="quiet" onClick=${onKivetit}>Kivetítés<//>`}</div>
+    ${pdf ? html`<${PdfAblak} k=${k} onBezar=${() => setPdf(false)}/>` : null}
   </li>`;
 }
 

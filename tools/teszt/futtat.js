@@ -1073,5 +1073,17 @@ ellenoriz(!jatek.getSheetByName('Jegyzetek').adat.some(sor => sor.includes(kampa
 ellenoriz(!jatek.getSheetByName('Alkalmak').adat.some(sor => sor.includes(kampany.id)), 'a törölt kampány alkalmai is törlődtek');
 ellenoriz(!jatek.getSheetByName('Boltok').adat.some(sor => sor.includes(kampany.id)), 'a törölt kampány boltjai is törlődtek');
 
+// PDF az elem képei között (2026. december): fejlécellenőrzés, PDF fájl a Kampányképek mappában, letölthető image.get-tel
+{
+  const pdfB64 = Buffer.from('%PDF-1.4\n%teszt\n').toString('base64');
+  const kicsi = Buffer.from([255, 216, 255, 224]).toString('base64');
+  const pv = hivas('element.image.add', { pdf: pdfB64, belyeg: kicsi }, dm2);
+  ellenoriz(pv.ok && pv.kep && pv.kep.kep && pv.kep.belyeg && pv.kep.kep !== pv.kep.belyeg, 'PDF feltöltése bélyeggel', pv);
+  ellenoriz(hivas('element.image.add', { pdf: Buffer.from('nem pdf').toString('base64') }, dm2).hiba === 'ervenytelen', 'nem PDF tartalom elutasítva');
+  hivas('element.save', { id: 'el_pdf00001', uj: true, tipus: 'helyszin', vilag_id: 'w_alfold01', nev: 'Iratok', adat: { nev: 'Iratok', kepek: [{ kep: pv.kep.kep, belyeg: pv.kep.belyeg, cim: 'Lelet', pdf: true }] } }, dm2);
+  const g = hivas('image.get', { idk: [pv.kep.kep] }, dm2);
+  ellenoriz(g.ok && g.kepek && g.kepek[pv.kep.kep] === pdfB64, 'a PDF letölthető image.get-tel', g);
+}
+
 console.log(hibak ? `\n${hibak} HIBA` : '\nMinden teszt sikeres.');
 process.exit(hibak ? 1 : 0);

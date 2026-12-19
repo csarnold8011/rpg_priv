@@ -172,7 +172,7 @@ export function jelolesekNorm(x) {
 export function kepekNorm(x) {
   return lista(x).map((k) => {
     const o = obj(k);
-    return { kep: szoveg(o.kep), belyeg: szoveg(o.belyeg) || szoveg(o.kep), cim: szoveg(o.cim), terkep: o.terkep === true,
+    return { kep: szoveg(o.kep), belyeg: szoveg(o.belyeg) || szoveg(o.kep), cim: szoveg(o.cim), terkep: o.terkep === true && o.pdf !== true, pdf: o.pdf === true,
       szel: egesz(o.szel, 0, 10000, 0), mag: egesz(o.mag, 0, 10000, 0) };
   }).filter((k) => k.kep);
 }
