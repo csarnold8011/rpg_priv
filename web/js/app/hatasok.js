@@ -36,7 +36,7 @@ export function Kapcsolok({ r, nz, lep }) {
   if (!lista.length) return null;
   const valt = (k, be) => lep(`${r.nev}: ${k.nev_hu} ${be ? 'be' : 'ki'}`, (x) => C.kapcsoloValtas(x, r.id, k, be, { kizarok: lista }));
   return html`<div>
-    <p className="cimke" style=${{ margin: 0 }}>Talentumok, aktiválás</p>
+    <p className="cimke" style=${{ margin: 0 }}>Aktiválás (talentumok, képességek)</p>
     <div className="csipek">${lista.map((k) => {
       const be = C.kapcsoloBe(r, k.id);
       return html`<${Tipp} key=${k.id} cim=${k.nev_hu} szoveg=${(k.leiras ? k.leiras + ' ' : '') + kapcsoloSzoveg(k) + '. ' + k.forras_nev + '. Koppintásra be- és kikapcsol.'}>

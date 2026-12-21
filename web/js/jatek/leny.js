@@ -171,6 +171,11 @@ export function statblokkNezet(statblokk, lapok, opciok = {}) {
     sotetlatas: gepi('sotetlatas'),
     raj: gepi('raj'),
     kozelharc_tav: Math.max(0, ...kepessegek.map((k) => szam(k.gepi && k.gepi.kozelharc_tav))) || null,
+    // 8.7: a képesség gépi kapcsolói (például Dühöngő: +2 támadás, +3 sebzés), a talentumokéval azonos alakban
+    kapcsolok: kepessegek.flatMap((k) => ((k.gepi && k.gepi.kapcsolo) || []).map((c) => ({
+      id: c.id, forras: k.kepesseg_id || null, forras_nev: k.nev_hu, nev_hu: c.nev_hu || k.nev_hu, leiras: c.leiras || '', kizar: c.kizar || '',
+      hatasok: (c.hatasok || []).map((h) => ({ cel: h.cel, ertek: szam(h.ertek), felt: h.felt || null, tul: h.tul || '', fokusz: h.fokusz || null }))
+    }))).filter((c) => c.id && c.hatasok.length),
     nem_harcolo: !!r.nem_harcolo,
     erosites: er && er.fok && er.fok !== 'nincs' ? { fok: er.fok, nev: erk.nev } : null,
     feltetelek: allapot.feltetelek || []

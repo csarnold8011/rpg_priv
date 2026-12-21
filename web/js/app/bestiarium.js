@@ -213,6 +213,7 @@ export function Statblokk({ sor, lapok, nezet, r: rKulso, naplo, muveletek, leir
     </div>
     ${proba ? html`<${ProbaLap} lap=${n} kezdet=${proba} karakter=${null} kampany=${naplo ? naplo.kampany : null} onBezar=${() => setProba(null)}
       njk=${naplo ? naplo.njk : null} naploz=${naplo ? naplo.naploz : undefined} rejtettLehet=${naplo ? naplo.rejtettLehet : false}
-      forrasok=${undefined} valasztasok=${{}}/>` : null}
+      ki=${n.nev} forrasok=${naplo && naplo.forrasok ? naplo.forrasok : undefined} valasztasok=${{}}
+      onEllenproba=${naplo && naplo.onEllenproba ? (x) => naplo.onEllenproba({ ...x, nev: n.nev }) : undefined}/>` : null}
   <//>`;
 }

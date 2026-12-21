@@ -171,5 +171,12 @@ ellenoriz(LN.fenyegetesSorszam('Súlyos') === 3 && LN.fenyegetesSorszam('Major')
 const kiv = LN.lenyKivonat(n);
 ellenoriz(kiv.egeszseg === 40 && kiv.legjobb_tamadas === 5, 'kivonat a kártyához', kiv);
 
+// ---------- 8.7: a képességek gépi kapcsolói ----------
+const dh = { ...minta, kepessegek: [{ nev_hu: 'Dühöngő', tipus: 'aktiválás', leiras: 'x', kepesseg_id: 'kep_berserker', gepi: { kapcsolo: [{ id: 'kep_berserker', nev_hu: 'Dühroham', hatasok: [{ cel: 'tamadas', ertek: 2 }, { cel: 'sebzes', ertek: 3 }] }] } }, { nev_hu: 'Sötétlátó', tipus: 'passzív', gepi: { sotetlatas: true } }] };
+const dn = LN.lenyNezet({ tipus: 'szorny', sor: { id: 'szo_dh', nev_hu: 'Dühös', fenyegetes: 'Csekély', reszletek: JSON.stringify(dh) } }, LAPOK);
+ellenoriz(dn.kapcsolok.length === 1 && dn.kapcsolok[0].id === 'kep_berserker' && dn.kapcsolok[0].hatasok.length === 2, 'a képesség gépi kapcsolója a nézetben', dn.kapcsolok);
+ellenoriz(dn.kapcsolok[0].forras_nev === 'Dühöngő' && dn.kapcsolok[0].hatasok[1].ertek === 3 && dn.sotetlatas, 'a kapcsoló forrása és értéke, a többi gépi kulcs változatlan');
+ellenoriz(n.kapcsolok.length === 0, 'gépi kapcsoló nélküli lénynek üres a lista');
+
 console.log(hibak ? `\n${hibak} HIBA (${db} ellenőrzés)` : `\nMind a ${db} ellenőrzés sikeres.`);
 process.exit(hibak ? 1 : 0);
