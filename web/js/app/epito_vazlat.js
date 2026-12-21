@@ -6,7 +6,7 @@ import * as E from '../kampany/elem.js';
 import * as V from '../kampany/vazlat.js';
 import { ujAzon } from './epito.js';
 import { feltoltFajl, fajlMegfelel } from './epito_kepek.js';
-import { uresNjk } from '../jatek/njk.js';
+import { njkMent, njkElonezet, NjkElonezet, useLapok } from './epito_njkvazlat.js';
 
 const TIPUS_NEV = { kaland: 'Kaland', resz: 'Rész', jelenet: 'Jelenet', helyszin: 'Helyszín' };
 const BEHUZAS = { kaland: 0, resz: 1, jelenet: 2, helyszin: 0 };
@@ -38,6 +38,7 @@ function VazlatParbeszed({ prep, cel, onBezar }) {
   const [fut, setFut] = useState('');
   const [hiba, setHiba] = useState('');
   const input = useRef(null);
+  const lapok = useLapok();
   const njkk = useLekeres(async () => (await api.hivas('npc.list', {})).njkk, [], 'njkk');
 
   const t = useMemo(() => {
@@ -72,28 +73,11 @@ function VazlatParbeszed({ prep, cel, onBezar }) {
     setHiba('');
     const mentett = new Map();
     try {
-      // az ismeretlen NJK-k üresen létrejönnek az NJK-tárban (a kampányhoz rendelve), utána cserélődnek a helyőrző azonosítók
-      const terkep = {};
-      for (const n of vegso.njkLetrehozando) {
-        setFut('NJK létrehozása: ' + n.nev);
-        const v = await api.hivas('npc.save', { uj: true, nev: n.nev, kampanyok: cel.kampany_id ? [cel.kampany_id] : [], adat: uresNjk({ nev: n.nev }).adat });
-        terkep[n.id] = v.njk.id;
-      }
-      // az NJK kvalitatív blokkja: a meglévő NJK-nál csak az üres mezők töltődnek (a felülírás jelölőnégyzettel kérhető)
-      let njkFrissitve = 0;
-      for (const n of vegso.njkSorok) {
-        if (!n.id || !Object.keys(n.kval || {}).length) continue;
-        const id = terkep[n.id] || n.id;
-        setFut('NJK adatai: ' + n.nev);
-        const mai = (await api.hivas('npc.get', { id })).njk;
-        const adat = JSON.parse(JSON.stringify(mai.adat || {}));
-        const e = V.njkSzerepEgyesites(adat.szerep, n.kval, feluliras);
-        if (!e.valtozott.length) continue;
-        adat.szerep = e.szerep;
-        await api.hivas('npc.save', { id, verzio: mai.verzio, adat });
-        njkFrissitve++;
-      }
-      if (vegso.njkLetrehozando.length) njkk.ujra();
+      // az ismeretlen NJK-k létrejönnek (a vázlat adataival), a meglévőknél az üres mezők töltődnek; utána cserélődnek a helyőrző azonosítók
+      const nm = await njkMent(api, vegso, lapok, { kampanyId: cel.kampany_id || '', feluliras, jelez: setFut });
+      const terkep = nm.terkep;
+      const njkFrissitve = nm.frissitve;
+      if (nm.uj) njkk.ujra();
       const kesz = V.njkAzonositoCsere(vegso, terkep);
       setFut('Az elemek mentése…');
       for (const e of kesz.mentendo) {
@@ -119,7 +103,7 @@ function VazlatParbeszed({ prep, cel, onBezar }) {
         feltoltve++;
       }
       uzen('Beillesztve: ' + vegso.osszegzes.uj + ' új elem, ' + vegso.osszegzes.frissul + ' frissített, ' + vegso.kapcsolatok.length + ' kapcsolat'
-        + (vegso.njkLetrehozando.length ? ', ' + vegso.njkLetrehozando.length + ' új NJK' : '') + (njkFrissitve ? ', ' + njkFrissitve + ' NJK adatai' : '')
+        + (nm.uj ? ', ' + nm.uj + ' új NJK' : '') + (njkFrissitve ? ', ' + njkFrissitve + ' NJK adatai' : '')
         + (feltoltve ? ', ' + feltoltve + ' fájl.' : '.'));
       onBezar();
     } catch (err) {
@@ -165,7 +149,7 @@ function VazlatParbeszed({ prep, cel, onBezar }) {
               opciok=${(s.van_meglevo ? ['meglevo', 'uj', 'kihagy'] : ['uj', 'kihagy']).map((value) => ({ value, label: DONTES_NEV[value] }))}/>`}
           </li>`)}</ul>
           ${t.njkLetrehozando.length ? html`<p className="kicsi">Új NJK az NJK-tárban (a vázlatban megadott kvalitatív mezőkkel, a többi ott töltendő ki): ${t.njkLetrehozando.map((n) => n.nev).join(', ')}.</p>` : null}
-          ${t.njkSorok.some((n) => n.id && Object.keys(n.kval || {}).length) ? html`<p className="kicsi">NJK-adatok a vázlatból: ${t.njkSorok.filter((n) => n.id && Object.keys(n.kval || {}).length).map((n) => n.nev + ' (' + Object.keys(n.kval).join(', ') + ')').join('; ')}.</p>` : null}
+          <${NjkElonezet} lista=${njkElonezet(t.njkSorok, lapok)}/>
           <${Jelolo} checked=${letrehoz} onChange=${setLetrehoz}>Az ismeretlen @helyszínek és !NJK-k létrehozása (vázlatként, üresen)<//>
           ${t.sorok.some((s) => s.van_meglevo) ? html`<${Jelolo} checked=${feluliras} onChange=${setFeluliras}>A meglévő elemek már kitöltött mezőit is felülírja<//>` : null}
           ${t.fajlok.length ? html`<div>

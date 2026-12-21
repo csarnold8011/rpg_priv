@@ -15,6 +15,7 @@ import { varazslatAdat } from '../jatek/csatamuvelet.js';
 import { BEEPITETT_IDK, vanBeepitett, statblokkBeepitett } from '../karakter/fegyver.js';
 import * as SZ from '../kampany/szereplo.js';
 import { usePrep } from './epito.js';
+import { NjkVazlatGomb } from './epito_njkvazlat.js';
 import {
   NjkMezo, OroklesJel, SzerepLepes, EpitesiModPanel, SzemelyisegLepes, HatterLepes, KapcsolatokLepes, RejtettLepes, ParbeszedLepes,
   FejlodesLepes, OroklesPanel, HolSzerepel
@@ -100,6 +101,7 @@ export function NjkTarOldal({ azon, Oldalfej, dm }) {
 
   const fej = html`<${Oldalfej} cim=${azon ? 'NJK' : 'NJK-tár'} vissza=${azon ? ['#/dm/njk', 'NJK-tár'] : undefined}>
     ${azon ? null : html`<${K.Button} variant="secondary" onClick=${() => setAtalakit(true)}>NJK-vá alakítás<//>`}
+    ${azon ? null : html`<${NjkVazlatGomb} onKesz=${() => lista.ujra()}/>`}
     <${K.Button} variant=${azon ? 'secondary' : 'primary'} onClick=${() => setUj(true)} icon=${html`<${Ikon} nev="plusz" meret=${20}/>`}>Új NJK<//>
   <//>`;
   if (azon) {

@@ -76,7 +76,12 @@ const MEZOK = {
     // az NJK saját, kvalitatív adatai (9.5): az NJK-tár „szerep” blokkjába kerülnek (adat.szerep.*)
     koncepcio: { mezo: 'nk_koncepcio' }, megjelenes: { mezo: 'nk_megjelenes' }, motivacio: { mezo: 'nk_motivacio' },
     nyilvanos: { mezo: 'nk_nyilvanos' }, titkok: { mezo: 'nk_titkok' }, titok: { mezo: 'nk_titkok' },
-    kapcsolatok: { mezo: 'nk_kapcsolatok' }, dm_jegyzet: { mezo: 'nk_dm_jegyzet' }, dm: { mezo: 'nk_dm_jegyzet' }, 'dm-jegyzet': { mezo: 'nk_dm_jegyzet' }
+    kapcsolatok: { mezo: 'nk_kapcsolatok' },
+    // a teljes NJK-lap kulcsai (9.6): a nyers szöveg az adat.sb_* mezőkben marad, az `njk_vazlat.js` építi belőle a statblokkot
+    fajta: { mezo: 'sb_fajta' }, fenyegetes: { mezo: 'sb_fenyegetes' }, alap: { mezo: 'sb_alap' }, tulajdonsagok: { mezo: 'sb_tulajdonsagok' },
+    fokuszok: { mezo: 'sb_fokuszok' }, talentumok: { mezo: 'sb_talentumok' }, tamadas: { mezo: 'sb_tamadas' }, tamadasok: { mezo: 'sb_tamadas' },
+    varazslatok: { mezo: 'sb_varazslatok' }, kepessegek: { mezo: 'sb_kepessegek' }, egeszseg: { mezo: 'sb_egeszseg' }, vedekezes: { mezo: 'sb_vedekezes' },
+    sebesseg: { mezo: 'sb_sebesseg' }, pancelertek: { mezo: 'sb_pancelertek' }, magiapont: { mezo: 'sb_magiapont' }, varazsero: { mezo: 'sb_varazsero' }, dm_jegyzet: { mezo: 'nk_dm_jegyzet' }, dm: { mezo: 'nk_dm_jegyzet' }, 'dm-jegyzet': { mezo: 'nk_dm_jegyzet' }
   }
 };
 export const NJK_KVAL = ['koncepcio', 'megjelenes', 'motivacio', 'nyilvanos', 'titkok', 'kapcsolatok', 'dm_jegyzet'];
@@ -413,7 +418,7 @@ export function terv(beolvasott, ctx, dontesek, opciok) {
   const njkSorok = beolvasott.njkk.map((n) => {
     const t = njkVagyUj(n.nev);
     if (!t) figyelmeztetesek.push({ sor: n.sor, szoveg: 'Nincs ilyen NJK az NJK-tárban: ' + n.nev + '. Előbb hozd létre; a sora és a kapcsolatai kimaradnak.' });
-    return { kulcs: n.kulcs, nev: n.nev, sor: n.sor, id: t ? t.id : '', szerep: n.adat.szerep || '', jegyzet: n.adat.jegyzet || '', kalandKulcs: n.kalandKulcs, kval: njkKvalitativ(n.adat) };
+    return { kulcs: n.kulcs, nev: n.nev, sor: n.sor, id: t ? t.id : '', szerep: n.adat.szerep || '', jegyzet: n.adat.jegyzet || '', kalandKulcs: n.kalandKulcs, kval: njkKvalitativ(n.adat), adat: n.adat };
   });
   njkSorok.forEach((n) => {
     if (!n.id || !n.kalandKulcs) return;

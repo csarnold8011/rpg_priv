@@ -200,5 +200,51 @@ ellenoriz(eg.szerep.koncepcio === 'Régi' && eg.szerep.nyilvanos === 'Ismert pap
 ellenoriz(V.njkSzerepEgyesites({ koncepcio: 'Régi' }, { koncepcio: 'Új' }, true).szerep.koncepcio === 'Új', 'felülírással a kitöltött is cserélődik');
 ellenoriz(V.njkSzerepEgyesites({ koncepcio: 'Ugyanaz' }, { koncepcio: 'Ugyanaz' }, true).valtozott.length === 0, 'azonos érték nem változás');
 
+// 9.6: teljes NJK-lap (kitalálancsa minta lapok)
+import * as NV from '../../web/js/kampany/njk_vazlat.js';
+const LAPOK = {
+  'Fókuszok': [{ id: 'fok_fighting_spears', nev_hu: 'Lándzsa', nev_en: 'Spears', tulajdonsag: 'tul_fighting' }, { id: 'fok_accuracy_spears', nev_hu: 'Lándzsa', nev_en: 'Spears', tulajdonsag: 'tul_accuracy' },
+    { id: 'fok_str_climb', nev_hu: 'Hegymászás', nev_en: 'Climbing', tulajdonsag: 'tul_strength' }],
+  'Talentumok': [{ id: 'tal_armor', nev_hu: 'Páncélviselet', nev_en: 'Armor Training' }, { id: 'tal_shield', nev_hu: 'Fegyver és pajzs stílus', nev_en: 'Weapon and Shield Style' }],
+  'Varázslatok': [{ id: 'var_spark', nev_hu: 'Szikra', nev_en: 'Spark', arkanum: 'ark_fire' }],
+  'Különleges képességek': [{ id: 'kep_dark', nev_hu: 'Sötétlátás', nev_en: 'Darkvision', reszletek: { gepi: { sotetlatas: true } } }],
+  'Szörnyek': [{ id: 'sz_wolf', nev_hu: 'Farkas', nev_en: 'Wolf', fenyegetes: 'Csekély', leiras_hu: 'Falka vadász.', reszletek: { tulajdonsagok: { tul_accuracy: 2 }, fokuszok: [], egeszseg: 15, vedekezes: 12, tamadasok: [{ nev_hu: 'Harapás', bonusz: 4, sebzes: '1d6+1' }] } }]
+};
+const lb = V.beolvas(`!! NJK: Orwyn
+koncepció: Pap.
+alap: Farkas
+fenyegetés: csekély
+tulajdonságok: Harc 2, Pontosság 1, Erő −1
+fókuszok: Lándzsa (Harc), Hegymászás (+3)
+talentumok: Páncélviselet (haladó), Fegyver és pajzs stílus
+egészség: 30
+mágiapont: 12
+támadás: Lándzsa | Harc | Lándzsa | 1d6+3 | közelharc | átütő
+varázslatok: Szikra
+képességek: Sötétlátás
+`);
+ellenoriz(lb.hibak.length === 0 && NV.vanLap(lb.njkk[0].adat), 'a lap kulcsai ismertek', lb.hibak);
+const ln = NV.njkLapEpit('Orwyn', lb.njkk[0].adat, LAPOK, null);
+const sb = ln.adat.statblokk;
+ellenoriz(ln.uj && ln.alap_szorny === 'sz_wolf' && ln.fenyegetes === 'Csekély' && ln.fajta === 'statblokk', 'új NJK az alap lényből, fenyegetési szinttel', [ln.alap_szorny, ln.fenyegetes]);
+ellenoriz(sb.tulajdonsagok.tul_fighting === 2 && sb.tulajdonsagok.tul_accuracy === 1 && sb.tulajdonsagok.tul_strength === -1, 'tulajdonságok (valódi mínusszal)', sb.tulajdonsagok);
+ellenoriz(sb.fokuszok.includes('fok_fighting_spears') && sb.fokuszok.includes('fok_str_climb') && sb.fokusz_bonusz.fok_str_climb === 3, 'fókuszok minősítővel és +3-mal', [sb.fokuszok, sb.fokusz_bonusz]);
+ellenoriz(sb.talentumok.some((t) => t.id === 'tal_armor' && t.fok === 2) && sb.talentumok.some((t) => t.id === 'tal_shield' && t.fok === 1), 'talentumok fokozattal', sb.talentumok);
+ellenoriz(sb.egeszseg === 30 && sb.magiapont === 12 && sb.vedekezes === 12, 'a számok felülírják az alapot, a többi az alapé marad');
+const lancsa = sb.tamadasok.find((t) => t.nev_hu === 'Lándzsa');
+ellenoriz(lancsa && lancsa.tul === 'tul_fighting' && lancsa.fokusz === 'fok_fighting_spears' && lancsa.sebzes === '1d6+3' && lancsa.atuto === true && sb.tamadasok.some((t) => t.nev_hu === 'Harapás'), 'a támadás megvan az alap támadása mellett', sb.tamadasok);
+ellenoriz(sb.varazslatok.length === 1 && sb.kepessegek.some((k) => k.kepesseg_id === 'kep_dark') && ln.adat.szerep.koncepcio === 'Pap.', 'varázslat, képesség és kvalitatív mező');
+ellenoriz(ln.figyelmeztetesek.length === 0, 'nincs figyelmeztetés', ln.figyelmeztetesek);
+const rossz = V.beolvas('!! NJK: X\nfókuszok: Nincsilyen\ntalentumok: Ismeretlen (mester)\nalap: Sárkány\ntulajdonságok: Harc sok\ntámadás: csak név\nfenyegetés: istenek\n');
+const rn = NV.njkLapEpit('X', rossz.njkk[0].adat, LAPOK, null);
+ellenoriz(rn.figyelmeztetesek.length === 6, 'a nem feloldható nevek figyelmeztetést adnak, a többi megmarad', rn.figyelmeztetesek);
+const regi = { nev: 'Orwyn', fajta: 'statblokk', alap_szorny: '', fenyegetes: '', verzio: 3, adat: { statblokk: { tulajdonsagok: { tul_fighting: 3 }, fokuszok: [], talentumok: [], tamadasok: [] }, szerep: { koncepcio: 'Régi' } } };
+const rk = NV.njkLapEpit('Orwyn', lb.njkk[0].adat, LAPOK, regi, false);
+ellenoriz(rk.kihagyott && rk.adat.statblokk.tulajdonsagok.tul_fighting === 3 && rk.adat.szerep.koncepcio === 'Régi' && !rk.valtozott.includes('tulajdonságok'), 'kitölancsaött statblokkú meglévő NJK: a lap kimarad, a figyelmeztetés ott van', rk.figyelmeztetesek);
+const ru = NV.njkLapEpit('Orwyn', lb.njkk[0].adat, LAPOK, { ...regi, adat: { statblokk: NV.statblokkUres ? { tulajdonsagok: {}, fokuszok: [], talentumok: [], tamadasok: [] } : {} } }, false);
+ellenoriz(!ru.kihagyott && ru.adat.statblokk.tulajdonsagok.tul_fighting === 2 && ru.adat.szerep.koncepcio === 'Pap.', 'üres statblokkú meglévő NJK kitölancsaődik');
+const rf = NV.njkLapEpit('Orwyn', lb.njkk[0].adat, LAPOK, regi, true);
+ellenoriz(!rf.kihagyott && rf.adat.statblokk.tulajdonsagok.tul_fighting === 2 && rf.adat.szerep.koncepcio === 'Pap.', 'felülírással a kitölancsaött is cserélődik');
+
 console.log(hibak ? `\n${hibak} HIBA (${db} ellenőrzésből)` : `\nMind a ${db} ellenőrzés sikeres.`);
 process.exit(hibak ? 1 : 0);
