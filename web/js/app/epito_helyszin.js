@@ -11,6 +11,7 @@ import * as B from '../kampany/bolt.js';
 import { magikusTetelek } from './epito_jutalom.js';
 import * as G from '../kampany/generator.js';
 import { penzSzoveg } from '../karakter/varazslo.js';
+import { VazlatGomb } from './epito_vazlat.js';
 import { SAJAT_LEPESEK, VILAG_PANELEK, ElemMezo, OroklesJel, UjElemParbeszed, elemUt, ujAzon, SzintJel } from './epito.js';
 
 const PONT = { kesz: ['kaland__pont kaland__pont--kesz', '✓'], resz: ['kaland__pont kaland__pont--resz', '…'], ures: ['kaland__pont', ''] };
@@ -644,6 +645,7 @@ export function HelyszinekNezet({ prep, cel }) {
         ${vilagbol.length ? html`<${Jelolo} checked=${vilagEs} onChange=${setVilagEs}>A világ helyszínei is (${vilagbol.length})<//>` : null}
         ${archivDb ? html`<${Jelolo} checked=${archivalt} onChange=${setArchivalt}>Archiváltak is (${archivDb})<//>` : null}
         <${HelyszinFa} prep=${prep} cel=${cel} elemek=${mutatott}/>
+        <div><${VazlatGomb} prep=${prep} cel=${cel}/></div>
         <p className="halvany kicsi">Az új helyszín ${cel.szint === 'kampany' ? 'a kampányé; ha több kampányban is visszatér, a szerkesztőjében világelemmé emelhető' : 'a világé'}.</p>
       </div>
     <//>

@@ -13,6 +13,7 @@ import * as JL from '../kampany/jelenet.js';
 import { JelenetArany } from './epito_jelenet.js';
 import { HelyszinKotes } from './epito_helyszin.js';
 import { JutalomKotes } from './epito_jutalom.js';
+import { VazlatGomb } from './epito_vazlat.js';
 
 const PONT = { kesz: ['kaland__pont kaland__pont--kesz', '✓'], resz: ['kaland__pont kaland__pont--resz', '…'], ures: ['kaland__pont', ''] };
 
@@ -503,7 +504,10 @@ export function KalandokNezet({ prep, cel }) {
     <div className="sorban sorban--kozep kalandfa__fej">
       <p className="szoveg">A kampány ívei a kampánykeret szerint, alattuk a kalandok, a részek és a jelenetek. A névre kattintva nyílik a
         szerkesztő; a sorrend a nyilakkal, a kaland íve a sor választójával változtatható.</p>
-      <${K.Button} variant="primary" onClick=${() => ujKaland('')} icon=${html`<${Ikon} nev="plusz" meret=${20}/>`}>Új kaland<//>
+      <div className="sorban sorban--kozep">
+        <${VazlatGomb} prep=${prep} cel=${cel}/>
+        <${K.Button} variant="primary" onClick=${() => ujKaland('')} icon=${html`<${Ikon} nev="plusz" meret=${20}/>`}>Új kaland<//>
+      </div>
     </div>
     ${archivDb ? html`<${Jelolo} checked=${archivalt} onChange=${setArchivalt}>Archiváltak is (${archivDb})<//>` : null}
     ${kampanyJelenetek.length ? html`<${K.Panel} title="A kampány jelenetei típus szerint">

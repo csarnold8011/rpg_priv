@@ -70,6 +70,28 @@ function fajlbolKep(f) {
   });
 }
 
+// Egy fájl feltöltése az elemek képei közé (a vázlat beillesztő is ezt használja, 9.1). Visszaad: { kep, belyeg, pdf, szel, mag }.
+// Hibánál kivételt dob (a hívó üzenetet ír). A PDF legfeljebb 10 MB.
+export const fajlMegfelel = (f) => pdfE(f) || /^image\//.test(f.type);
+export async function feltoltFajl(api, f) {
+  if (pdfE(f)) {
+    if (f.size > MAX_PDF) throw new Error('A PDF túl nagy (legfeljebb 10 MB lehet): ' + f.name);
+    const belyeg = pdfBelyeg(f.name);
+    const v = await api.hivas('element.image.add', { pdf: await fajlbolBase64(f), belyeg: belyeg.split(',')[1] });
+    pdfElore(v.kep.kep, f);
+    kepElore(v.kep.belyeg, belyeg);
+    return { kep: v.kep.kep, belyeg: v.kep.belyeg, pdf: true, szel: 0, mag: 0 };
+  }
+  if (!/^image\//.test(f.type)) throw new Error('Ez nem kép és nem PDF: ' + f.name);
+  const kep = await fajlbolKep(f);
+  const nagy = meretez(kep, NAGY, 0.85);
+  const kicsi = meretez(kep, BELYEG, 0.8);
+  const v = await api.hivas('element.image.add', { kep: nagy.url.split(',')[1], belyeg: kicsi.url.split(',')[1] });
+  kepElore(v.kep.kep, nagy.url);
+  kepElore(v.kep.belyeg, kicsi.url);
+  return { kep: v.kep.kep, belyeg: v.kep.belyeg, pdf: false, szel: nagy.szel, mag: nagy.mag };
+}
+
 function Belyeg({ k, onClick }) {
   const url = useKep(k.belyeg || k.kep);
   return html`<button type="button" className="elemkep__belyeg" onClick=${onClick} aria-label=${'Megnyitás: ' + (k.cim || 'kép')}>
