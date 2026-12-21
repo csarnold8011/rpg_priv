@@ -1,6 +1,6 @@
 // A csatagombok súgószövege (8.1): egy helyen, tiszta függvényekben, hogy a DM és a játékos felülete ugyanazt mondja.
 // Teszt: node tools/teszt/csatasugo.mjs
-import { cselekvesAdat, FELTETELEK } from './csata.js';
+import { cselekvesAdat, FELTETELEK, hatasCelAdat, HATAS_IDOTARTAMOK } from './csata.js';
 
 const elojel = (n) => (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n);
 const FAJTA = { fo: 'Fő cselekvés.', mellek: 'Mellék cselekvés.', szabad: 'Szabad cselekvés.' };
@@ -28,6 +28,13 @@ export function feltetelSugo(kulcs) {
   const f = FELTETELEK.find((x) => x.kulcs === kulcs);
   if (!f) return 'Egyedi feltétel: a hatását a DM dönti el.';
   return f.leiras || 'A hatását a DM dönti el.';
+}
+
+// Hatás hozzáadása (8.3): a kiválasztott cél és időtartam leírása.
+export function hatasHozzaadSugo(cel, lejar) {
+  const c = hatasCelAdat(cel);
+  const i = HATAS_IDOTARTAMOK.find((x) => x.kulcs === lejar);
+  return `Hatás felvétele a résztvevőre. ${c ? c.leiras : ''} ${i ? i.leiras : ''} A DM bármikor leveheti a × gombbal.`.replace(/\s+/g, ' ').trim();
 }
 
 export const SUGO = {

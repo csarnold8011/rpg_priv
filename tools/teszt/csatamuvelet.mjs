@@ -256,5 +256,36 @@ if (process.env.FAGE_SZABALYOK) {
     && C.sebzesSzamol({ osszeg: 10, pancelertek: 7, atuto: false, atuto_ellen: 'fel' }).vegso === 3, 'Páncélviselet Mester: átütő ellen a Páncélérték fele');
 }
 
+// ---- 8.3: egyszeri módosítók és Páncélérték hatás a támadásban ----
+{
+  const c0 = JSON.parse(JSON.stringify(cs));
+  // Ork 2: Védekezés 11, Páncélérték 4. Az összeg 11 talál; −1 célpont-Védekezés módosítóval 11 sem talál (12 kell)
+  let e83 = M.tamadasEredmeny(c0, { cel: O2, osszeg: 11, sebzes: 9 });
+  ellenoriz(e83.talalat && e83.v1 === 5, 'alap: 11 talál, 9 − 4 Páncélérték = 5', e83);
+  e83 = M.tamadasEredmeny(c0, { cel: O2, osszeg: 11, sebzes: 9, ved_mod: 1 });
+  ellenoriz(!e83.talalat && e83.ved === 12, 'célpont Védekezése +1 erre a támadásra: 11 nem talál', e83);
+  e83 = M.tamadasEredmeny(c0, { cel: O2, osszeg: 10, sebzes: 9, ved_mod: -1 });
+  ellenoriz(e83.talalat, 'célpont Védekezése −1: 10 talál', e83);
+  e83 = M.tamadasEredmeny(c0, { cel: O2, osszeg: 11, sebzes: 9, pancel_mod: -2 });
+  ellenoriz(e83.v1 === 7, 'Páncélérték −2 erre a támadásra: 9 − 2 = 7', e83);
+  e83 = M.tamadasEredmeny(c0, { cel: O2, osszeg: 11, sebzes: 3, pancel_mod: 5 });
+  ellenoriz(e83.talalat && e83.v1 === 0, 'a sebzés nem megy nulla alá', e83);
+  e83 = M.tamadasEredmeny(c0, { cel: O2, osszeg: 11, sebzes: 9, ved_mod: 99 });
+  ellenoriz(e83.ved === 16, 'a kézi módosító ±5-re korlátozott', e83);
+  // tartós hatás a célponton: Páncélérték +2 és Védekezés +1
+  let h83 = C.hatasHozzaadas(JSON.parse(JSON.stringify(cs)), O2, { nev: 'Kőbőr', cel: 'pancelertek', ertek: 2, lejar: 'csata' });
+  h83 = C.hatasHozzaadas(h83, O2, { nev: 'Védő', cel: 'vedekezes', ertek: 1, lejar: 'csata' });
+  e83 = M.tamadasEredmeny(h83, { cel: O2, osszeg: 12, sebzes: 9 });
+  ellenoriz(e83.talalat && e83.ved === 12 && e83.v1 === 3, 'a célpont hatásai: Védekezés 12, Páncélérték 6', e83);
+  // a feltétel módosítója a célpont értékén
+  let f83 = C.feltetelHozzaadas(JSON.parse(JSON.stringify(cs)), O2, { kulcs: 'kabult', modositok: [{ cel: 'vedekezes', ertek: -2 }, { cel: 'pancelertek', ertek: -1 }] });
+  e83 = M.tamadasEredmeny(f83, { cel: O2, osszeg: 9, sebzes: 9 });
+  ellenoriz(e83.talalat && e83.ved === 9 && e83.v1 === 6, 'Kábult −2 Védekezés, −1 Páncélérték: 9 talál, 9 − 3 = 6', e83);
+  // játékos nem adhat célpont-módosítót
+  let cj = JSON.parse(JSON.stringify(cs));
+  const hibaJ = M.muveletEllenorzes(cj, { tipus: 'tamadas', r: D, cel: O2, cselekves: 'tamadas', osszeg: 14, sebzes: 5, ved_mod: -3 }, { iranyitott: [D], dm: false });
+  ellenoriz(typeof hibaJ === 'string' && /DM/.test(hibaJ), 'játékos nem módosíthatja a célpont értékeit', hibaJ);
+}
+
 console.log(hibak ? `\n${hibak} hiba (${db} ellenőrzésből).` : `\nMind a ${db} ellenőrzés sikeres.`);
 process.exit(hibak ? 1 : 0);

@@ -188,7 +188,10 @@ export function celVedekezes(cel) {
   if (!cel || !cel.ertekek || !Number.isFinite(Number(cel.ertekek.vedekezes))) return null;
   return C.vedekezes(cel, cel.ertekek.vedekezes);
 }
-const celPancel = (cel, m) => (cel && cel.ertekek && Number.isFinite(Number(cel.ertekek.pancelertek)) ? Number(cel.ertekek.pancelertek) : szam(m && m.pancel));
+// 8.3: a célpont csatabeli hatásai (Páncélérték cél) a nézet értékére adódnak; a kliens által küldött `pancel` már tartalmazza őket.
+const celPancel = (cel, m) => (cel && cel.ertekek && Number.isFinite(Number(cel.ertekek.pancelertek)) ? Number(cel.ertekek.pancelertek) + C.hatasOsszeg(cel, 'pancelertek') : szam(m && m.pancel));
+// 8.3: az egy támadásra szóló kézi módosítók (a DM adja, ±5 közt): a célpont Védekezésére és Páncélértékére.
+export const egyszeriMod = (x) => Math.max(-5, Math.min(5, Math.round(szam(x))));
 const celAtutoEllen = (cel) => C.atutoEllen(cel && cel.ertekek && cel.ertekek.atuto_ellen);
 
 // Sebzés alkalmazása; a játékos szűrt nézetében az ismeretlen Egészségű célpontot nem érinti (azt a háttér számolja).
@@ -208,16 +211,18 @@ const nevE = (cs, id) => { const r = C.resztvevo(cs, id); return r ? r.nev : '?'
 // a kliens beküldött találata csak akkor számít, ha a célpont értékei nem ismertek.
 export function tamadasEredmeny(cs, m) {
   const cel = C.resztvevo(cs, m.cel);
-  const ved = celVedekezes(cel);
+  const ved0 = celVedekezes(cel);
+  const ved = ved0 === null ? null : ved0 + egyszeriMod(m.ved_mod);
   const talalat = ved === null ? !!m.talalat : szam(m.osszeg) >= ved;
   const atuto = !!(m.tamadas && m.tamadas.atuto);
-  const v1 = talalat ? C.sebzesSzamol({ osszeg: szam(m.sebzes), pancelertek: celPancel(cel, m), atuto, atuto_ellen: celAtutoEllen(cel), fel_pancel: !!m.fel_pancel }).vegso : 0;
+  const v1 = talalat ? C.sebzesSzamol({ osszeg: szam(m.sebzes), pancelertek: Math.max(0, celPancel(cel, m) + egyszeriMod(m.pancel_mod)), atuto, atuto_ellen: celAtutoEllen(cel), fel_pancel: !!m.fel_pancel }).vegso : 0;
   let talalat2 = false, v2 = 0;
   const cel2 = m.masodik && C.resztvevo(cs, m.masodik.cel);
   if (talalat && cel2) {
-    const ved2 = celVedekezes(cel2);
+    const ved20 = celVedekezes(cel2);
+    const ved2 = ved20 === null ? null : ved20 + egyszeriMod(m.ved_mod);
     talalat2 = ved2 === null ? !!m.masodik.talalat : szam(m.osszeg) >= ved2;
-    if (talalat2) v2 = C.sebzesSzamol({ osszeg: szam(m.masodik.sebzes), pancelertek: celPancel(cel2, m.masodik), atuto, atuto_ellen: celAtutoEllen(cel2), fel_pancel: !!m.fel_pancel }).vegso;
+    if (talalat2) v2 = C.sebzesSzamol({ osszeg: szam(m.masodik.sebzes), pancelertek: Math.max(0, celPancel(cel2, m.masodik) + egyszeriMod(m.pancel_mod)), atuto, atuto_ellen: celAtutoEllen(cel2), fel_pancel: !!m.fel_pancel }).vegso;
   }
   return { talalat, v1, talalat2, v2, ved };
 }
@@ -444,6 +449,7 @@ export function muveletEllenorzes(cs, m, { iranyitott = [], dm = false, szerzo =
   const r = C.resztvevo(cs, m.r);
   if (!r || r.rejtett) return 'Nincs ilyen résztvevő.';
   if (iranyitott.indexOf(r.id) < 0) return 'Ezt a résztvevőt nem te irányítod.';
+  if (m.tipus === 'tamadas' && (szam(m.ved_mod) || szam(m.pancel_mod))) return 'A célpont értékeit csak a DM módosíthatja.';
   if (m.tipus === 'kezdemenyezes') {
     if (cs.allapot !== 'kezdemenyezes') return 'A kezdeményezést már lezárták; a DM rendezi.';
     return null;

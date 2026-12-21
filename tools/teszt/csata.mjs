@@ -229,5 +229,51 @@ ellenoriz(JSON.stringify(cs).length < 20000, 'a csata állapota elfér egy cell�
   ellenoriz(C.visszaHozas(JSON.parse(JSON.stringify(cs)), F1).resztvevok.length === cs.resztvevok.length && C.resztvevo(C.visszaHozas(JSON.parse(JSON.stringify(cs)), F1), F1).allapot === 'aktiv', 'aktív résztvevő visszahozása nem változtat');
 }
 
+// ---- 8.3: hatások és módosítók ----
+{
+  let h = JSON.parse(JSON.stringify(cs));
+  const A = id('Dorn'), B = id('Lia');
+  const rr = (x, i) => C.resztvevo(x, i);
+  // célok és időtartamok
+  ellenoriz(C.HATAS_CELOK.length === 8 && C.HATAS_IDOTARTAMOK.length === 7, '8 hatáscél és 7 időtartam');
+  h = C.hatasHozzaadas(h, A, { nev: 'Pajzsfal', cel: 'pancelertek', ertek: 2, lejar: 'csata' });
+  h = C.hatasHozzaadas(h, A, { nev: 'Mámor', cel: 'sebzes', ertek: 1, lejar: 'sajat_kor_vege', forras: 'ital' });
+  h = C.hatasHozzaadas(h, A, { nev: 'Lassító', cel: 'sebesseg', ertek: -2, lejar: 'kor' });
+  h = C.hatasHozzaadas(h, A, { nev: 'Éber', cel: 'proba', ertek: 1, lejar: 'csata', tul: 'tul_perception' });
+  ellenoriz(C.hatasOsszeg(rr(h, A), 'pancelertek') === 2 && C.hatasOsszeg(rr(h, A), 'sebzes') === 1 && C.hatasOsszeg(rr(h, A), 'sebesseg') === -2, 'hatásösszegek célonként');
+  ellenoriz(rr(h, A).hatasok.find((x) => x.nev === 'Mámor').forras === 'ital', 'a forrás megmarad');
+  // azonos név és cél cserélődik, azonos név más célra nem
+  h = C.hatasHozzaadas(h, A, { nev: 'Pajzsfal', cel: 'pancelertek', ertek: 3, lejar: 'csata' });
+  h = C.hatasHozzaadas(h, A, { nev: 'Pajzsfal', cel: 'vedekezes', ertek: 1, lejar: 'csata' });
+  ellenoriz(C.hatasOsszeg(rr(h, A), 'pancelertek') === 3 && C.hatasOsszeg(rr(h, A), 'vedekezes') === 1, 'azonos név és cél cserélődik, más cél külön hatás');
+  // próba szűkítése tulajdonságra
+  ellenoriz(C.probaBonuszok(rr(h, A), 'tul_perception').length === 1 && C.probaBonuszok(rr(h, A), 'tul_strength').length === 0 && C.probaBonuszok(rr(h, A)).length === 0, 'a tulajdonsághoz kötött próbahatás csak azon számít');
+  // törlés
+  const m = rr(h, A).hatasok.find((x) => x.nev === 'Lassító').id;
+  h = C.hatasTorles(h, A, m);
+  ellenoriz(C.hatasOsszeg(rr(h, A), 'sebesseg') === 0, 'hatás törlése');
+  // N kör: a kör elején lejár, nem előbb
+  let n = C.hatasHozzaadas(JSON.parse(JSON.stringify(cs)), A, { nev: 'Átok', cel: 'tamadas', ertek: -1, lejar: 'n_kor', korok: 2 });
+  ellenoriz(rr(n, A).hatasok[0].lejar_kor === (n.kor || 0) + 2, 'N körös hatás lejárati köre', rr(n, A).hatasok[0]);
+  // feltételhez kötött módosító
+  let f = C.feltetelHozzaadas(JSON.parse(JSON.stringify(cs)), B, { kulcs: 'kabult', modositok: [{ cel: 'vedekezes', ertek: -2 }, { cel: 'tamadas', ertek: -1 }, { cel: 'nincs_ilyen', ertek: 5 }, { cel: 'proba', ertek: 0 }] });
+  ellenoriz(rr(f, B).feltetelek[0].modositok.length === 2, 'a feltétel módosítói: érvénytelen cél és nulla érték kiszűrve');
+  ellenoriz(C.vedekezes(rr(f, B), 11) === 9, 'a feltétel Védekezés módosítója a Védekezésben');
+  ellenoriz(C.tamadasModositok(rr(f, B), null).some((x) => x.ertek === -1 && x.eredet === 'Kábult'), 'a feltétel támadás módosítója a támadásban');
+  f = C.feltetelTorles(f, B, rr(f, B).feltetelek[0].id);
+  ellenoriz(C.vedekezes(rr(f, B), 11) === 11, 'a feltétel levételével a módosító is megszűnik');
+  // a következő támadásra szóló sebzéshatás a támadás után elfogy
+  let t = C.hatasHozzaadas(JSON.parse(JSON.stringify(cs)), A, { nev: 'Erős ütés', cel: 'sebzes', ertek: 2, lejar: 'kovetkezo_tamadas' });
+  t = C.tamadasUtan(t, A);
+  ellenoriz(C.hatasOsszeg(rr(t, A), 'sebzes') === 0, 'a „következő támadásig” sebzéshatás elfogy');
+  // a tulajdonsághoz kötött próbahatás nem számít a támadásban
+  ellenoriz(C.tamadasModositok(rr(h, A), null).length === 0, 'a tulajdonsághoz kötött próbahatás nem módosítja a támadást');
+  // következő próba: fogy
+  let p = C.hatasHozzaadas(JSON.parse(JSON.stringify(cs)), A, { nev: 'Áldás', cel: 'proba', ertek: 2, lejar: 'kovetkezo_proba' });
+  ellenoriz(C.probaBonuszok(rr(p, A)).length === 1 && rr(p, A).hatasok[0].fogy === true, 'a „következő próbáig” hatás fogyó');
+  p = C.probaBonuszFogyasztas(p, A);
+  ellenoriz(C.probaBonuszok(rr(p, A)).length === 0, 'a próba után elfogy');
+}
+
 console.log(hibak ? `\n${hibak} HIBA (${db} ellenőrzésből)` : `\nMind a ${db} ellenőrzés sikeres.`);
 process.exit(hibak ? 1 : 0);
