@@ -71,8 +71,35 @@ const MEZOK = {
     terep: { mezo: 'terep' }, szokasok: { mezo: 'szokasok' },
     szerep: { mezo: 'szerepek', mod: 'enumlista', tabla: HELY_SZEREPEK }, fokusz: { mezo: 'fokusz', mod: 'enumlista', tabla: FOKUSZOK }
   },
-  njk: { szerep: { mezo: 'szerep', mod: 'enum', tabla: NJK_SZEREPEK, nevek: (x) => [x.egyes, x.nev] }, jegyzet: { mezo: 'jegyzet' } }
+  njk: {
+    szerep: { mezo: 'szerep', mod: 'enum', tabla: NJK_SZEREPEK, nevek: (x) => [x.egyes, x.nev] }, jegyzet: { mezo: 'jegyzet' },
+    // az NJK saját, kvalitatív adatai (9.5): az NJK-tár „szerep” blokkjába kerülnek (adat.szerep.*)
+    koncepcio: { mezo: 'nk_koncepcio' }, megjelenes: { mezo: 'nk_megjelenes' }, motivacio: { mezo: 'nk_motivacio' },
+    nyilvanos: { mezo: 'nk_nyilvanos' }, titkok: { mezo: 'nk_titkok' }, titok: { mezo: 'nk_titkok' },
+    kapcsolatok: { mezo: 'nk_kapcsolatok' }, dm_jegyzet: { mezo: 'nk_dm_jegyzet' }, dm: { mezo: 'nk_dm_jegyzet' }, 'dm-jegyzet': { mezo: 'nk_dm_jegyzet' }
+  }
 };
+export const NJK_KVAL = ['koncepcio', 'megjelenes', 'motivacio', 'nyilvanos', 'titkok', 'kapcsolatok', 'dm_jegyzet'];
+// Az NJK kvalitatív mezői a beolvasott adatból: csak a kitöltöttek.
+export function njkKvalitativ(adat) {
+  const ki = {};
+  NJK_KVAL.forEach((k) => { const v = adat && typeof adat['nk_' + k] === 'string' ? adat['nk_' + k].trim() : ''; if (v) ki[k] = v; });
+  return ki;
+}
+// A meglévő NJK szerep blokkja és a vázlat mezői: csak az üres mezők töltődnek (feluliras: a kitöltöttek is).
+// Visszaad: { szerep, valtozott: [kulcsok] }; a szerep új objektum.
+export function njkSzerepEgyesites(regi, kval, feluliras = false) {
+  const szerep = { ...(regi && typeof regi === 'object' ? regi : {}) };
+  const valtozott = [];
+  Object.keys(kval || {}).forEach((k) => {
+    const mai = typeof szerep[k] === 'string' ? szerep[k].trim() : '';
+    if (mai && !feluliras) return;
+    if (mai === kval[k]) return;
+    szerep[k] = kval[k];
+    valtozott.push(k);
+  });
+  return { szerep, valtozott };
+}
 const kulcsNev = (k) => egyszerusit(k).replace(/ /g, '_');
 
 // Helyes írású kulcslista a hibaüzenethez.
@@ -386,7 +413,7 @@ export function terv(beolvasott, ctx, dontesek, opciok) {
   const njkSorok = beolvasott.njkk.map((n) => {
     const t = njkVagyUj(n.nev);
     if (!t) figyelmeztetesek.push({ sor: n.sor, szoveg: 'Nincs ilyen NJK az NJK-tárban: ' + n.nev + '. Előbb hozd létre; a sora és a kapcsolatai kimaradnak.' });
-    return { kulcs: n.kulcs, nev: n.nev, sor: n.sor, id: t ? t.id : '', szerep: n.adat.szerep || '', jegyzet: n.adat.jegyzet || '', kalandKulcs: n.kalandKulcs };
+    return { kulcs: n.kulcs, nev: n.nev, sor: n.sor, id: t ? t.id : '', szerep: n.adat.szerep || '', jegyzet: n.adat.jegyzet || '', kalandKulcs: n.kalandKulcs, kval: njkKvalitativ(n.adat) };
   });
   njkSorok.forEach((n) => {
     if (!n.id || !n.kalandKulcs) return;

@@ -179,5 +179,26 @@ ellenoriz(JL.kepekNorm([kk, { kep: 'p', pdf: true, kioszthato: true }]).map((k) 
 const ka = AN.kepAnyagok([kk, { kep: 'k2', belyeg: 'b2', cim: 'Másik' }]);
 ellenoriz(ka.length === 1 && ka[0].fajta === 'kep' && ka[0].id === 'k_k1' && ka[0].kepek[0].kep === 'k1' && AN.anyagHibak(ka[0]).length === 0, 'a kiosztható kép kép-anyagként, hibák nélkül', ka);
 
+// 9.5: az NJK kvalitatív blokkja
+const nb = V.beolvas(`# Kaland: K
+!! NJK: Orwyn atya
+szerep: segítő
+jegyzet: a kalandban
+koncepció: Öreg pap.
+megjelenés: Szürke szakáll,
+  kopott köpeny.
+titok: Hamisít.
+titok: Fél a tűztől.
+dm-jegyzet: Ne öld meg.
+`);
+ellenoriz(nb.hibak.length === 0, 'az NJK kvalitatív kulcsai ismertek', nb.hibak);
+const kv = V.njkKvalitativ(nb.njkk[0].adat);
+ellenoriz(kv.koncepcio === 'Öreg pap.' && kv.megjelenes === 'Szürke szakáll,\nkopott köpeny.' && kv.titkok === 'Hamisít.\nFél a tűztől.', 'a mezők és az ismételt titok', kv);
+ellenoriz(!('szerep' in kv) && nb.njkk[0].adat.szerep === 'segito', 'a kaland szerepe külön marad');
+const eg = V.njkSzerepEgyesites({ koncepcio: 'Régi', nyilvanos: '' }, { koncepcio: 'Új', nyilvanos: 'Ismert pap', titkok: 'T' }, false);
+ellenoriz(eg.szerep.koncepcio === 'Régi' && eg.szerep.nyilvanos === 'Ismert pap' && eg.szerep.titkok === 'T' && eg.valtozott.join() === 'nyilvanos,titkok', 'meglévő NJK: csak az üres mezők', eg);
+ellenoriz(V.njkSzerepEgyesites({ koncepcio: 'Régi' }, { koncepcio: 'Új' }, true).szerep.koncepcio === 'Új', 'felülírással a kitöltött is cserélődik');
+ellenoriz(V.njkSzerepEgyesites({ koncepcio: 'Ugyanaz' }, { koncepcio: 'Ugyanaz' }, true).valtozott.length === 0, 'azonos érték nem változás');
+
 console.log(hibak ? `\n${hibak} HIBA (${db} ellenőrzésből)` : `\nMind a ${db} ellenőrzés sikeres.`);
 process.exit(hibak ? 1 : 0);
