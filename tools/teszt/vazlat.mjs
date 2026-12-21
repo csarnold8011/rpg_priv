@@ -143,5 +143,31 @@ const kep = V.kepBejegyzes(b.fajlok[2], { kep: 'a', belyeg: 'b' }, true);
 ellenoriz(kep.pdf === true && kep.terkep === false && kep.cim === 'Tiszti ház DM füzet (12. oldal)', 'a PDF bejegyzése címmel és oldallal', kep);
 ellenoriz(V.kepBejegyzes(b.fajlok[1], { kep: 'a', belyeg: 'b' }, false, { szel: 10, mag: 5 }).terkep === true, 'a térkép jelölő a képen érvényes');
 
+// 9.2: ismeretlen helyszín és NJK létrehozása vázlatként
+const ujV = V.beolvas('# Kaland: Z\n## Rész: R\n### Jelenet: J @Új torony !Új Mira\n### Jelenet: K @új torony !Új Mira\nkapcsolat: Új Mira -> Új torony: tagja\n');
+const lt = V.terv(ujV, { ...ctx, njkk: [], elemek: [] }, {}, { letrehoz: true });
+const torony = lt.mentendo.filter((e) => e.tipus === 'helyszin');
+ellenoriz(torony.length === 1 && torony[0].adat.fajta === 'hely' && torony[0].adat.allapot === 'vazlat', 'az ismeretlen helyszín egyszer, vázlatként jön létre', torony.map((e) => e.nev));
+ellenoriz(lt.njkLetrehozando.length === 1 && lt.njkLetrehozando[0].nev === 'Új Mira', 'az ismeretlen NJK egyszer kerül a létrehozandók közé', lt.njkLetrehozando);
+ellenoriz(lt.kapcsolatok.length === 5 && lt.figyelmeztetesek.length === 0, 'két jelenet: helyszín és szereplő kapcsolat, plusz a megadott', [lt.kapcsolatok.length, lt.figyelmeztetesek.length]);
+ellenoriz(lt.sorok.some((s) => s.auto && s.nev === 'Új torony'), 'az automatikus helyszín az előnézetben is sorként látszik');
+const csere = V.njkAzonositoCsere(lt, { [lt.njkLetrehozando[0].id]: 'n_valodi' });
+ellenoriz(csere.kapcsolatok.every((k) => !String(k.honnan + k.hova).includes(V.NJK_UJ)) && csere.kapcsolatok.some((k) => k.honnan === 'n_valodi'), 'a helyőrző NJK azonosítók cserélődnek a kapcsolatokban');
+const kalNjk = V.terv(V.beolvas('# Kaland: Q\n!! NJK: Új Mira\nszerep: ellenfél\n'), { ...ctx, njkk: [], elemek: [] }, {}, { letrehoz: true });
+const kalCsere = V.njkAzonositoCsere(kalNjk, { [kalNjk.njkLetrehozando[0].id]: 'n_x' });
+ellenoriz(kalCsere.mentendo[0].adat.njkk[0].njk_id === 'n_x' && kalCsere.mentendo[0].adat.njkk[0].szerep === 'ellenfel', 'a kaland NJK-listájában is cserélődik az azonosító', kalCsere.mentendo[0].adat.njkk);
+ellenoriz(V.terv(ujV, { ...ctx, njkk: [], elemek: [] }).mentendo.every((e) => e.tipus !== 'helyszin'), 'létrehozás nélkül az ismeretlen helyszín nem jön létre');
+
+// 9.2: névkiegészítés a szövegmezőkben
+ellenoriz(JSON.stringify(V.tokenKeres('A teremben @Tis', 15)) === '{"jel":"@","kezdet":11,"szuro":"Tis"}', 'a @ szó felismerése a kurzor előtt', V.tokenKeres('A teremben @Tis', 15));
+ellenoriz(V.tokenKeres('Írj a pista@példa.hu címre', 20) === null, 'e-mail cím nem indít kiegészítést');
+ellenoriz(V.tokenKeres('Hé! Ez más', 10) === null, 'a mondat végi felkiáltójel nem indít kiegészítést');
+ellenoriz(V.tokenKeres('Itt van !Her', 12).jel === '!', 'a ! szó felismerése');
+ellenoriz(V.tokenKeres('szöveg @', 8).szuro === '', 'üres szűrővel az összes javaslat jön');
+const jv = V.javaslatok('@', 'tiszt', { elemek: [meglevoHely, E.ujElem('helyszin', cel, 'h2', 'Régi tiszti lak'), E.ujElem('jelenet', cel, 'j1', 'Tiszti vacsora')] });
+ellenoriz(jv.lista.length === 2 && jv.lista[0].nev === 'Tiszti ház', 'helyszín javaslatok: csak helyszín, a névkezdet előre', jv.lista.map((x) => x.nev));
+ellenoriz(V.javaslatok('!', 'her', { njkk: [{ id: 'n1', nev: 'Herwyrt' }, { id: 'n2', nev: 'Mira' }] }).lista.length === 1, 'NJK javaslatok név szerint szűrve');
+ellenoriz(V.javaslatok('!', 'herwyrt', { njkk: [{ id: 'n1', nev: 'Herwyrt' }] }).pontos === true, 'pontos egyezésnél nem kínálunk újat');
+
 console.log(hibak ? `\n${hibak} HIBA (${db} ellenőrzésből)` : `\nMind a ${db} ellenőrzés sikeres.`);
 process.exit(hibak ? 1 : 0);

@@ -3,7 +3,7 @@
 // a világ és a Sablontár oldala. A kampánykeret oldala: epito_keret.js. Tiszta függvények: web/js/kampany/.
 // Terv: claude/kampanyepito-terv.md.
 import {
-  html, K, useApp, useState, useEffect, useMemo, useRef, useCallback, useLekeres, useMuvelet, navigal, Ikon, Betoltes,
+  html, K, useApp, createContext, useContext, useState, useEffect, useMemo, useRef, useCallback, useLekeres, useMuvelet, navigal, Ikon, Betoltes,
   Uzenet, Valaszto, Jelolo, Parbeszed, Megerosites, Sugo, idopont
 } from './kozos.js';
 import * as E from '../kampany/elem.js';
@@ -12,6 +12,7 @@ import * as KP from '../kampany/kapcsolat.js';
 import { peldanyFa, sablonFa } from '../kampany/kaland.js';
 import { DobotablaParbeszed } from './dobotabla.js';
 import { KepekPanel } from './epito_kepek.js';
+import { NevKiegeszites, KIEGESZITHETO } from './epito_nevek.js';
 import { AnyagokPanel } from './anyagok.js';
 import { megjelenitettNev } from '../szabalyok.js';
 
@@ -170,13 +171,20 @@ export function OroklesJel({ info, elem, onVissza }) {
 }
 
 // Egy örökölhető szöveges mező (a címke mellett a forrás jele).
+// Az elemszerkesztőn belül a prep és a cél, hogy a szövegmezők névkiegészítése (9.2) elérje őket.
+export const PrepKontextus = createContext(null);
+
 export function ElemMezo({ elem, ix, mezo, label, multiline, rows, hint, placeholder, onValt }) {
+  const pk = useContext(PrepKontextus);
   const info = E.mezoErtek(elem, mezo, ix);
   const ertek = info.ertek === undefined || info.ertek === null ? '' : String(info.ertek);
-  return html`<div className="elemmezo">
-    <${K.TextField} label=${html`${label} <${OroklesJel} info=${info} elem=${elem} onVissza=${() => onValt(E.visszaallit(elem, mezo))}/>`}
+  const mezoElem = html`<${K.TextField} label=${html`${label} <${OroklesJel} info=${info} elem=${elem} onVissza=${() => onValt(E.visszaallit(elem, mezo))}/>`}
       multiline=${multiline} rows=${rows} hint=${hint} placeholder=${placeholder} value=${ertek}
-      onChange=${(e) => onValt(E.mezoBeallit(elem, mezo, e.target.value, ix))}/>
+      onChange=${(e) => onValt(E.mezoBeallit(elem, mezo, e.target.value, ix))}/>`;
+  return html`<div className="elemmezo">
+    ${multiline && pk && pk.prep.adat && KIEGESZITHETO.includes(elem.tipus)
+      ? html`<${NevKiegeszites} elem=${elem} ertek=${ertek} pk=${pk} onSzoveg=${(sz) => onValt(E.mezoBeallit(elem, mezo, sz, ix))}>${mezoElem}<//>`
+      : mezoElem}
   </div>`;
 }
 
@@ -380,7 +388,12 @@ function UjKapcsolatParbeszed({ elem, prep, cel, nevek, onBezar }) {
 
 // A közös mezők, a fa (szülő, gyerekek), az öröklés műveletei, a kapcsolatok és a dobótábla. A típusok saját
 // mezői a későbbi alépésekben kerülnek ide (sajatMezok).
-export function ElemSzerkeszto({ id, prep, cel, Oldalfej, vissza, sajatMezok }) {
+export function ElemSzerkeszto(p) {
+  const ertek = useMemo(() => ({ prep: p.prep, cel: p.cel }), [p.prep, p.cel]);
+  return html`<${PrepKontextus.Provider} value=${ertek}><${ElemSzerkesztoBelso} ...${p}/><//>`;
+}
+
+function ElemSzerkesztoBelso({ id, prep, cel, Oldalfej, vissza, sajatMezok }) {
   const { uzen, szabalyok } = useApp();
   const elem = prep.adat ? prep.ix.get(id) : null;
   const [vazlat, setVazlat] = useState(elem);

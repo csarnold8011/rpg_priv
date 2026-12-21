@@ -32,6 +32,7 @@ function VazlatParbeszed({ prep, cel, onBezar }) {
   const [beolvasott, setBeolvasott] = useState(null);
   const [dontesek, setDontesek] = useState({});
   const [feluliras, setFeluliras] = useState(false);
+  const [letrehoz, setLetrehoz] = useState(true);
   const [fut, setFut] = useState('');
   const [hiba, setHiba] = useState('');
   const input = useRef(null);
@@ -42,8 +43,8 @@ function VazlatParbeszed({ prep, cel, onBezar }) {
     return V.terv(beolvasott, {
       elemek: prep.adat.elemek, njkk: (njkk.adat || []).map((n) => ({ id: n.id, nev: n.nev })), kapcsolatok: prep.adat.kapcsolatok || [],
       cel: { vilag_id: cel.vilag_id || '', kampany_id: cel.kampany_id || '' }, ujId: ujAzon
-    }, dontesek, { feluliras });
-  }, [beolvasott, dontesek, feluliras, njkk.adat, prep.adat]);
+    }, dontesek, { feluliras, letrehoz });
+  }, [beolvasott, dontesek, feluliras, letrehoz, njkk.adat, prep.adat]);
   const parok = useMemo(() => (t ? V.fajlParosit(t.fajlok, fajlok) : null), [t, fajlok]);
 
   const beolvasGomb = () => {
@@ -69,13 +70,22 @@ function VazlatParbeszed({ prep, cel, onBezar }) {
     setHiba('');
     const mentett = new Map();
     try {
+      // az ismeretlen NJK-k üresen létrejönnek az NJK-tárban (a kampányhoz rendelve), utána cserélődnek a helyőrző azonosítók
+      const terkep = {};
+      for (const n of vegso.njkLetrehozando) {
+        setFut('NJK létrehozása: ' + n.nev);
+        const v = await api.hivas('npc.save', { uj: true, nev: n.nev, kampanyok: cel.kampany_id ? [cel.kampany_id] : [] });
+        terkep[n.id] = v.njk.id;
+      }
+      if (vegso.njkLetrehozando.length) njkk.ujra();
+      const kesz = V.njkAzonositoCsere(vegso, terkep);
       setFut('Az elemek mentése…');
-      for (const e of vegso.mentendo) {
+      for (const e of kesz.mentendo) {
         const v = await prep.elemMent(e);
         mentett.set(e.id, v || e);
       }
       setFut('A kapcsolatok mentése…');
-      for (const k of vegso.kapcsolatok) {
+      for (const k of kesz.kapcsolatok) {
         const { sor, ...kapcs } = k; // eslint-disable-line no-unused-vars
         await prep.kapcsolatMent(kapcs);
       }
@@ -93,6 +103,7 @@ function VazlatParbeszed({ prep, cel, onBezar }) {
         feltoltve++;
       }
       uzen('Beillesztve: ' + vegso.osszegzes.uj + ' új elem, ' + vegso.osszegzes.frissul + ' frissített, ' + vegso.kapcsolatok.length + ' kapcsolat'
+        + (vegso.njkLetrehozando.length ? ', ' + vegso.njkLetrehozando.length + ' üres NJK' : '')
         + (feltoltve ? ', ' + feltoltve + ' fájl.' : '.'));
       onBezar();
     } catch (err) {
@@ -131,12 +142,14 @@ function VazlatParbeszed({ prep, cel, onBezar }) {
               <span className="sorlista__nev">${s.nev}</span> <span className="halvany kicsi">${TIPUS_NEV[s.tipus]}</span>
               <div className="halvany kicsi">${s.hiba ? 'Hiba: ' + s.hiba
                 : s.dontes === 'kihagy' ? 'kimarad'
-                : s.dontes === 'uj' ? 'új elem' + (s.van_meglevo ? ' (van már ilyen nevű, ez másik lesz)' : '')
+                : s.auto ? 'új, üres helyszín (a vázlatban még nem szerepelt)' : s.dontes === 'uj' ? 'új elem' + (s.van_meglevo ? ' (van már ilyen nevű, ez másik lesz)' : '')
                 : s.valtozas.length ? 'meglévő, kitöltődik: ' + s.valtozas.join(', ') : 'meglévő, nincs mit kitölteni'}${s.tobb ? ' · több azonos nevű van, az első párosul' : ''}</div>
             </div>
-            <${Valaszto} label="" value=${s.dontes} onChange=${(v) => setDontesek((d) => ({ ...d, [s.kulcs]: v }))}
-              opciok=${(s.van_meglevo ? ['meglevo', 'uj', 'kihagy'] : ['uj', 'kihagy']).map((value) => ({ value, label: DONTES_NEV[value] }))}/>
+            ${s.auto ? html`<span className="halvany kicsi">vázlat</span>` : html`<${Valaszto} label="" value=${s.dontes} onChange=${(v) => setDontesek((d) => ({ ...d, [s.kulcs]: v }))}
+              opciok=${(s.van_meglevo ? ['meglevo', 'uj', 'kihagy'] : ['uj', 'kihagy']).map((value) => ({ value, label: DONTES_NEV[value] }))}/>`}
           </li>`)}</ul>
+          ${t.njkLetrehozando.length ? html`<p className="kicsi">Új, üres NJK az NJK-tárban (ott töltendő ki): ${t.njkLetrehozando.map((n) => n.nev).join(', ')}.</p>` : null}
+          <${Jelolo} checked=${letrehoz} onChange=${setLetrehoz}>Az ismeretlen @helyszínek és !NJK-k létrehozása (vázlatként, üresen)<//>
           ${t.sorok.some((s) => s.van_meglevo) ? html`<${Jelolo} checked=${feluliras} onChange=${setFeluliras}>A meglévő elemek már kitöltött mezőit is felülírja<//>` : null}
           ${t.fajlok.length ? html`<div>
             <strong className="kicsi">Fájlok</strong>

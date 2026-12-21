@@ -258,6 +258,7 @@ function alkalmaz(e, def, allit, sor, hiba) {
 }
 
 // ---------- Párosítás és terv ----------
+export const NJK_UJ = 'njk_uj:';
 const kulcsOf = (tipus, nev) => tipus + '|' + egyszerusit(nev);
 
 // ctx: { elemek (minden ismert elem), njkk: [{ id, nev }], kapcsolatok, cel: { vilag_id, kampany_id }, ujId(elotag) }
@@ -296,6 +297,21 @@ export function terv(beolvasott, ctx, dontesek, opciok) {
   };
 
   const mentendok = []; // a mentendő elemek sorrendben (szülő előbb)
+  // Ismeretlen @Helyszín: vázlat állapotú üres helyszín (opciok.letrehoz). Az azonos nevek egy elemet kapnak.
+  const autoHelyek = new Map();
+  const autoHelyszin = (nev, sor) => {
+    const k = egyszerusit(nev);
+    if (autoHelyek.has(k)) return autoHelyek.get(k);
+    const id = ctx.ujId('el');
+    const n = ujElem('helyszin', { ...cel, szulo_id: '', sorrend: sorrendSzulohoz('') }, id, nev);
+    n.adat = { ...n.adat, fajta: 'hely' };
+    const x = { id, tipus: 'helyszin', nev, elem: n, meglevo: false };
+    dontott.set('auto:' + k, x);
+    autoHelyek.set(k, x);
+    mentendok.push(n);
+    sorok.push({ kulcs: 'auto:' + k, tipus: 'helyszin', nev, sor, szuloKulcs: '', dontes: 'uj', van_meglevo: false, tobb: false, valtozas: ['vázlat'], hiba: '', elem: n, id, auto: true });
+    return x;
+  };
   // A beolvasási sorrend már szülő-előbbi (a ## a # után, a ### a ## után), a helyszínek egymás közt a szülő nevével oldódnak: két menet
   const sorrendben = beolvasott.elemek.slice();
   const kesz = new Set();
@@ -358,8 +374,17 @@ export function terv(beolvasott, ctx, dontesek, opciok) {
 
   // NJK-k (csak meglévők) és a kaland NJK-listája
   const njkNevre = (nev) => lista(ctx.njkk).find((n) => egyszerusit(n.nev) === egyszerusit(nev)) || null;
+  // Ismeretlen NJK (opciok.letrehoz): üres NJK jön létre az NJK-tárban; addig helyőrző azonosító jelzi (NJK_UJ előtag).
+  const njkUjak = new Map();
+  const njkVagyUj = (nev) => {
+    const t = njkNevre(nev);
+    if (t || !o.letrehoz) return t;
+    const k = egyszerusit(nev);
+    if (!njkUjak.has(k)) njkUjak.set(k, { id: NJK_UJ + k, nev: String(nev).trim() });
+    return njkUjak.get(k);
+  };
   const njkSorok = beolvasott.njkk.map((n) => {
-    const t = njkNevre(n.nev);
+    const t = njkVagyUj(n.nev);
     if (!t) figyelmeztetesek.push({ sor: n.sor, szoveg: 'Nincs ilyen NJK az NJK-tárban: ' + n.nev + '. Előbb hozd létre; a sora és a kapcsolatai kimaradnak.' });
     return { kulcs: n.kulcs, nev: n.nev, sor: n.sor, id: t ? t.id : '', szerep: n.adat.szerep || '', jegyzet: n.adat.jegyzet || '', kalandKulcs: n.kalandKulcs };
   });
@@ -386,7 +411,7 @@ export function terv(beolvasott, ctx, dontesek, opciok) {
     if (parosak.length) return { id: parosak[0], tobb: parosak.length > 1 };
     const el = sajat.filter((x) => egyszerusit(elemNev(x, ixMind)) === t);
     if (el.length) return { id: el[0].id, tobb: el.length > 1 };
-    const nj = njkNevre(nev);
+    const nj = njkNevre(nev) || njkUjak.get(t);
     if (nj) return { id: nj.id, tobb: false };
     return { id: '', tobb: false, kontextus };
   };
@@ -402,17 +427,22 @@ export function terv(beolvasott, ctx, dontesek, opciok) {
     if (hh.length) { if (hh[0] !== 'Ez a kapcsolat már megvan.') figyelmeztetesek.push({ sor, szoveg: 'A kapcsolat kimarad: ' + hh[0] }); return; }
     kapcsolatok.push({ ...k, sor });
   };
+  // a jelenetek helyszínei és szereplői előbb létrejönnek, hogy a kapcsolat sorok is hivatkozhassanak rájuk
+  beolvasott.elemek.forEach((e) => {
+    lista(e.njkNevek).forEach((n) => njkVagyUj(n));
+    if (o.letrehoz) lista(e.helyszinNevek).forEach((h) => { if (!helyszinNevre(h)) autoHelyszin(h, e.sor); });
+  });
   beolvasott.kapcsolatok.forEach((k) => kapcsolatotKeszit(k.honnanNev, k.hovaNev, k.tipus, k.megjegyzes, k.sor));
   beolvasott.elemek.filter((e) => e.tipus === 'jelenet').forEach((e) => {
     const sajatId = (dontott.get(e.kulcs) || {}).id;
     if (!sajatId) return;
     lista(e.helyszinNevek).forEach((h) => {
-      const t = helyszinNevre(h);
+      const t = helyszinNevre(h) || (o.letrehoz ? autoHelyszin(h, e.sor) : null);
       if (!t) { figyelmeztetesek.push({ sor: e.sor, szoveg: 'A jelenet helyszíne nem található, a kapcsolat kimarad: ' + h + '.' }); return; }
       kapcsolatotKeszit(e.nev, h, 'itt_tortenik', '', e.sor, sajatId, t.id);
     });
     lista(e.njkNevek).forEach((n) => {
-      const t = njkNevre(n);
+      const t = njkVagyUj(n);
       if (!t) { figyelmeztetesek.push({ sor: e.sor, szoveg: 'Nincs ilyen NJK az NJK-tárban, a jelenet szereplője kimarad: ' + n + '.' }); return; }
       kapcsolatotKeszit(n, e.nev, 'szerepel', '', e.sor, t.id, sajatId);
     });
@@ -433,7 +463,7 @@ export function terv(beolvasott, ctx, dontesek, opciok) {
 
   const fajlokGazdaval = beolvasott.fajlok.map((f) => ({ ...f, gazdaId: (dontott.get(f.gazdaKulcs) || {}).id || '' })).filter((f) => f.gazdaId);
   return {
-    sorok, mentendo, kapcsolatok, fajlok: fajlokGazdaval, njkSorok, figyelmeztetesek, hibak,
+    sorok, mentendo, kapcsolatok, fajlok: fajlokGazdaval, njkSorok, njkLetrehozando: Array.from(njkUjak.values()), figyelmeztetesek, hibak,
     osszegzes: {
       uj: sorok.filter((s) => s.elem && !s.meglevo && s.dontes !== 'kihagy').length,
       frissul: sorok.filter((s) => s.elem && s.meglevo).length,
@@ -464,4 +494,41 @@ export function kepBejegyzes(fajl, feltoltes, pdf, meret) {
   const cim = String(fajl.nev).replace(/\.[a-z0-9]+$/i, '').slice(0, 70) + (fajl.jelolok && fajl.jelolok.oldal ? ' (' + fajl.jelolok.oldal + '. oldal)' : '');
   return { kep: feltoltes.kep, belyeg: feltoltes.belyeg, cim, terkep: !pdf && !!(fajl.jelolok && fajl.jelolok.terkep), pdf: !!pdf,
     szel: (meret && meret.szel) || 0, mag: (meret && meret.mag) || 0 };
+}
+
+// A létrehozott NJK-k valódi azonosítóival kicseréli a helyőrzőket a mentendő elemekben és kapcsolatokban.
+// terkep: { [helyőrző azonosító]: valódi azonosító }. Visszaad: { mentendo, kapcsolatok } (új példányok).
+export function njkAzonositoCsere(vegso, terkep) {
+  const csere = (id) => (terkep && terkep[id]) || id;
+  const mentendo = vegso.mentendo.map((e) => {
+    const njkk = lista(e.adat && e.adat.njkk);
+    if (!njkk.some((x) => x && terkep && terkep[x.njk_id])) return e;
+    return { ...e, adat: { ...e.adat, njkk: njkk.map((x) => (x && terkep[x.njk_id] ? { ...x, njk_id: terkep[x.njk_id] } : x)) } };
+  });
+  const kapcsolatok = vegso.kapcsolatok.map((k) => ({ ...k, honnan: csere(k.honnan), hova: csere(k.hova) }));
+  return { mentendo, kapcsolatok };
+}
+
+// ---------- Névkiegészítés a szövegmezőkben (9.2) ----------
+// A kurzor előtti „@név” (helyszín) vagy „!név” (NJK) szó. Szóköz vagy sor eleje után áll, hogy az e-mail cím ne zavarjon.
+// Visszaad: { jel, kezdet, szuro } vagy null; a kezdet a jel helye a szövegben.
+export function tokenKeres(szoveg, poz) {
+  const elol = String(szoveg || '').slice(0, poz === undefined ? undefined : poz);
+  const m = /(^|[\s(])([@!])((?:[^\s@!][^\n@!]{0,39})?)$/.exec(elol);
+  if (!m) return null;
+  return { jel: m[2], kezdet: elol.length - m[3].length - 1, szuro: m[3] };
+}
+
+// Javaslatok a szűrő szerint. jel '@': helyszínek, '!': NJK-k. ctx: { elemek, njkk: [{ id, nev }] }.
+// Visszaad: { lista: [{ id, nev, ut? }], pontos: igaz, ha van pontosan ilyen nevű (ekkor nem kínálunk újat) }.
+export function javaslatok(jel, szuro, ctx, max) {
+  const t = egyszerusit(szuro);
+  const ix = index(lista(ctx.elemek));
+  const jeloltek = jel === '@'
+    ? lista(ctx.elemek).filter((e) => e.tipus === 'helyszin' && e.aktiv !== false).map((e) => ({ id: e.id, nev: elemNev(e, ix) }))
+    : lista(ctx.njkk).filter((n) => n.aktiv !== false).map((n) => ({ id: n.id, nev: n.nev }));
+  const talalt = jeloltek.filter((j) => !t || egyszerusit(j.nev).includes(t));
+  const elol = (j) => (egyszerusit(j.nev).startsWith(t) ? 0 : 1);
+  talalt.sort((a, b) => elol(a) - elol(b) || a.nev.localeCompare(b.nev, 'hu'));
+  return { lista: talalt.slice(0, max || 8), pontos: !!t && jeloltek.some((j) => egyszerusit(j.nev) === t) };
 }
