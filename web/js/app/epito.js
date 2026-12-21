@@ -3,7 +3,7 @@
 // a világ és a Sablontár oldala. A kampánykeret oldala: epito_keret.js. Tiszta függvények: web/js/kampany/.
 // Terv: claude/kampanyepito-terv.md.
 import {
-  html, K, useApp, createContext, useContext, useState, useEffect, useMemo, useRef, useCallback, useLekeres, useMuvelet, navigal, Ikon, Betoltes,
+  html, K, useApp, tarOlvas, tarIr, createContext, useContext, useState, useEffect, useMemo, useRef, useCallback, useLekeres, useMuvelet, navigal, Ikon, Betoltes,
   Uzenet, Valaszto, Jelolo, Parbeszed, Megerosites, Sugo, idopont
 } from './kozos.js';
 import * as E from '../kampany/elem.js';
@@ -22,6 +22,8 @@ export const SAJAT_MEZOK = {};
 // Lépéses szerkesztő egy típushoz (például a kaland a könyv lépései szerint): ({ elem, ix }) => [{ kulcs, nev, allapot }],
 // és a lépés tartalma: tartalom(kulcs, { elem, ix, valt, prep, cel }). Az „alap” lépés az általános szerkesztő.
 export const SAJAT_LEPESEK = {};
+// Gyors vázlat nézetek (9.3, epito_gyors.js): típus -> (props) => html. A lépéses nézet helyett látszik, ha a DM így állította.
+export const GYORS_NEZET = {};
 // További panelek a világ oldalán (a későbbi alépések moduljai töltik fel, például a földrajz: epito_helyszin.js).
 // Függvény: ({ prep, cel, vazlat, setVazlat }) => tartalom.
 export const VILAG_PANELEK = [];
@@ -401,6 +403,7 @@ function ElemSzerkesztoBelso({ id, prep, cel, Oldalfej, vissza, sajatMezok }) {
   const [ujGyerek, setUjGyerek] = useState(false);
   const [dobas, setDobas] = useState(false);
   const [lepes, setLepes] = useState('alap');
+  const [mod, setMod] = useState(() => tarOlvas('fage.epito.mod', 'gyors')); // gyors vázlat vagy részletes, eszközönként
   const mentes = useAutoMentes(vazlat, (v) => prep.elemMent({ ...prep.elem(v.id), ...v, verzio: undefined }));
   // a betöltött vagy máshol mentett változat: ha nincs mentetlen módosítás, a vázlat követi
   useEffect(() => {
@@ -463,6 +466,9 @@ function ElemSzerkesztoBelso({ id, prep, cel, Oldalfej, vissza, sajatMezok }) {
   <//>` : null;
 
   const lepesDef = SAJAT_LEPESEK[e.tipus] || null;
+  const gyorsDef = lepesDef ? GYORS_NEZET[e.tipus] || null : null;
+  const gyorsAktiv = !!gyorsDef && mod === 'gyors';
+  const modValt = (m) => { setMod(m); tarIr('fage.epito.mod', m); };
   const sajat = lepesDef ? null : (sajatMezok || SAJAT_MEZOK[e.tipus]);
   const lepesek = lepesDef ? [{ kulcs: 'alap', nev: 'Alapadatok és szerkezet', allapot: String(adat.leiras || adat.osszefoglalo || '').trim() ? 'kesz' : 'ures' }]
     .concat(lepesDef.lepesek({ elem: e, ix })) : [];
@@ -546,7 +552,11 @@ function ElemSzerkesztoBelso({ id, prep, cel, Oldalfej, vissza, sajatMezok }) {
       ${sz === 'sablon' ? 'Ez sablon: a módosítás minden rá épülő elemre hat.' : 'Ez világelem: a módosítás a világ minden kampányára hat.'}
       Ha csak itt térne el, készíts ${cel.szint === 'kampany' ? 'kampányváltozatot' : 'világváltozatot'} (csak az eltéréseket tárolja).
       <span className="gombsor gombsor--szoros"><${K.Button} size="sm" onClick=${() => valtozat(cel.szint)}>${cel.szint === 'kampany' ? 'Kampányváltozat' : 'Világváltozat'}<//></span><//></div>` : null}
-    ${lepesDef ? html`<div className="keret">
+    ${gyorsDef ? html`<div className="sorban sorban--kozep" role="group" aria-label="Szerkesztési mód">
+      <${K.Button} size="sm" variant=${gyorsAktiv ? 'primary' : 'secondary'} aria-pressed=${gyorsAktiv} onClick=${() => modValt('gyors')}>Gyors vázlat<//>
+      <${K.Button} size="sm" variant=${gyorsAktiv ? 'secondary' : 'primary'} aria-pressed=${!gyorsAktiv} onClick=${() => modValt('reszletes')}>Részletes<//>
+    </div>` : null}
+    ${gyorsAktiv ? gyorsDef({ elem: e, ix, valt, prep, cel }) : lepesDef ? html`<div className="keret">
       <nav className="keret__lepesek" aria-label=${'A ' + tipus.nev.toLowerCase() + ' lépései'}>
         <p className="cimke">A könyv lépései</p>
         <ul className="lepeslista">${lepesek.map((l, i) => html`<li key=${l.kulcs}>

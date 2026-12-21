@@ -16,6 +16,7 @@ import { HelyszinekNezet, HelyszinekValaszto } from './epito_helyszin.js';
 import { SzereplokNezet } from './epito_szereplo.js';
 import { JutalmakNezet, JutalomRacs } from './epito_jutalom.js';
 import { IsteniNezet } from './epito_isteni.js';
+import './epito_gyors.js';
 import { forrasSzerint, megjelenitettNev } from '../szabalyok.js';
 import { beallitasValtozas } from '../jatek/probakeres.js';
 import * as G from '../kampany/generator.js';
