@@ -9,7 +9,7 @@
 // Egy résztvevő:
 //   { id, resztvevo_id, forras: { tipus: karakter | njk | szorny, id }, nev, oldal, csoport, fontos, rejtett, meglepett,
 //     kezdemenyezes: null | { osszeg, sarkany, tul, kockak, kezi }, egeszseg, egeszseg_max, szivossag,
-//     allapot: 'aktiv' | 'haldoklik' | 'kiesett' | 'halott', haldoklas_kor,
+//     allapot: 'aktiv' | 'haldoklik' | 'kiesett' | 'halott' | 'inaktiv' (félreállítva: nem cselekszik, nem célpont), haldoklas_kor,
 //     feltetelek: [{ id, kulcs, nev, lejar_kor, lejar?, forras?, elkezdve? }], hatasok: [{ id, nev, cel, ertek, lejar, kor, fogy?, elkezdve? }],
 // A `lejar: 'sajat_kor_vege'` feltétel vagy hatás a gazdája következő körének végén jár le (Megfélemlítve, Gúnyolva,
 // Éberség); a `fogy` hatás (cel: 'proba') a következő próbánál elfogy.
@@ -39,7 +39,7 @@ const ujId = (elotag) => { szamlalo = (szamlalo + 1) % 1000; return `${elotag}_$
 export const ujKulcs = () => ujId('l');
 
 // Állapotok neve a felületen.
-export const ALLAPOT_NEV = { aktiv: 'harcol', haldoklik: 'haldoklik', kiesett: 'kiesett', halott: 'meghalt' };
+export const ALLAPOT_NEV = { aktiv: 'harcol', haldoklik: 'haldoklik', kiesett: 'kiesett', halott: 'meghalt', inaktiv: 'félreállítva' };
 
 // Feltételek alaplistája (AK 36., 101., mutatványok). Az időtartamot a DM adja körökben (üres: amíg le nem veszik).
 export const FELTETELEK = [
@@ -527,6 +527,48 @@ export function allapotBeallitas(cs, id, allapot) {
   if (allapot === 'haldoklik' && !r.haldoklas_kor) r.haldoklas_kor = (cs.kor || 0) + 2 + Math.max(0, r.szivossag);
   if (allapot !== 'haldoklik') r.haldoklas_kor = null;
   if (allapot === 'aktiv' && r.egeszseg <= 0) r.egeszseg = 1;
+  return cs;
+}
+
+// DM sebzésosztás (8.1): ugyanannyi sebzés egy vagy több résztvevőnek (például területi hatás).
+// mod: 'pancellal' (a Páncélérték levonódik) | 'atuto' (a Páncélérték nem számít). pancelFn(r): a résztvevő Páncélértéke
+// (a felület nézetből adja; ennek híján a csata állapotában tárolt érték). A terv nem módosít semmit.
+export function sebzesOsztasTerv(cs, ids, mennyi, mod, pancelFn) {
+  const n = Math.round(szam(mennyi));
+  if (!(n > 0)) return [];
+  return (ids || []).map((id) => resztvevo(cs, id)).filter(Boolean).map((r) => {
+    const pe = mod === 'atuto' ? 0 : Math.max(0, szam(pancelFn ? pancelFn(r) : (r.ertekek || {}).pancelertek));
+    return { id: r.id, nev: r.nev, nyers: n, pancel: Math.min(pe, n), vegso: Math.max(0, n - pe) };
+  });
+}
+export function sebzesOsztas(cs, terv) {
+  (terv || []).forEach((t) => { if (t.vegso > 0) sebzesAlkalmazas(cs, t.id, t.vegso); });
+  return cs;
+}
+export function sebzesOsztasSzoveg(terv, mod) {
+  if (!terv.length) return '';
+  const reszek = terv.map((t) => `${t.nev} −${t.vegso}${t.pancel ? ` (Páncélérték ${t.pancel} levonva)` : ''}`);
+  return `${terv[0].nyers} sebzés${mod === 'atuto' ? ', átütő' : ''}: ${reszek.join(', ')} (DM)`;
+}
+
+// Félreállítás (8.1): a résztvevő a csatában marad (a kezdeményezése és az Egészsége megmarad), de nem cselekszik,
+// és nem célpont. A visszahozás az előző állapotot állítja vissza. Mindkettő visszavonható lépésként használható.
+export function felreAllitas(cs, id) {
+  const r = resztvevo(cs, id);
+  if (!r || r.allapot === 'inaktiv') return cs;
+  r.elozo_allapot = r.allapot;
+  r.allapot = 'inaktiv';
+  r.haldoklas_kor = null;
+  naplozas(cs, `${r.nev} félreállítva.`);
+  return cs;
+}
+export function visszaHozas(cs, id) {
+  const r = resztvevo(cs, id);
+  if (!r || r.allapot !== 'inaktiv') return cs;
+  r.allapot = r.elozo_allapot && ALLAPOT_NEV[r.elozo_allapot] && r.elozo_allapot !== 'inaktiv' ? r.elozo_allapot : 'aktiv';
+  delete r.elozo_allapot;
+  if (r.allapot === 'haldoklik') r.haldoklas_kor = (cs.kor || 0) + 2 + Math.max(0, r.szivossag);
+  naplozas(cs, `${r.nev} visszatér a csatába.`);
   return cs;
 }
 

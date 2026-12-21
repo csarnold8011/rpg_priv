@@ -190,5 +190,44 @@ ak = C.sebzesAlkalmazas(ak, id('Farkas 1'), 99);
 ellenoriz(C.resztvevo(ak, id('Farkas 1')).allapot === 'haldoklik', 'a fontossá tett NJK haldoklik');
 ellenoriz(JSON.stringify(cs).length < 20000, 'a csata állapota elfér egy cellában', JSON.stringify(cs).length);
 
+// ---- DM sebzésosztás és félreállítás (8.1) ----
+{
+  const F1 = id('Farkas 1'), F2 = id('Farkas 2');
+  const pf = (r) => (r.id === F1 ? 3 : 1);
+  const t = C.sebzesOsztasTerv(cs, [F1, F2, id('Lia')], 5, 'pancellal', pf);
+  ellenoriz(t.length === 3 && t[0].vegso === 2 && t[0].pancel === 3 && t[1].vegso === 4 && t[2].vegso === 4, 'sebzésosztás terve: a Páncélérték célpontonként', t);
+  const ta = C.sebzesOsztasTerv(cs, [F1, F2], 5, 'atuto', pf);
+  ellenoriz(ta.every((x) => x.vegso === 5 && x.pancel === 0), 'átütő sebzésnél a Páncélérték nem számít');
+  ellenoriz(C.sebzesOsztasTerv(cs, [F1], 2, 'pancellal', () => 9)[0].vegso === 0 && C.sebzesOsztasTerv(cs, [F1], 2, 'pancellal', () => 9)[0].pancel === 2, 'a páncél nem ad negatív sebzést');
+  ellenoriz(C.sebzesOsztasTerv(cs, [F1], 0, 'pancellal').length === 0 && C.sebzesOsztasTerv(cs, [F1], 'x', 'pancellal').length === 0, 'üres vagy hibás mennyiségnél nincs terv');
+  const elotte = [F1, F2, id('Lia')].map((x) => C.resztvevo(cs, x).egeszseg);
+  const kesz = C.sebzesOsztas(JSON.parse(JSON.stringify(cs)), t);
+  const utana = [F1, F2, id('Lia')].map((x) => C.resztvevo(kesz, x).egeszseg);
+  ellenoriz(elotte[0] - utana[0] === 2 && elotte[2] - utana[2] === 4 && utana[1] === 0, 'a sebzés a célpontokra érvényesül (a 0 Egészségű nem megy mínuszba)', { elotte, utana });
+  ellenoriz(/Farkas 1 −2 \(Páncélérték 3 levonva\)/.test(C.sebzesOsztasSzoveg(t, 'pancellal')) && /átütő/.test(C.sebzesOsztasSzoveg(ta, 'atuto')) && /\(DM\)/.test(C.sebzesOsztasSzoveg(t, 'pancellal')), 'a napló szövege: páncél, átütő, DM jelölés');
+  // lépésként visszavonható
+  const l = C.lepes(JSON.parse(JSON.stringify(cs)), 'osztás', (x) => C.sebzesOsztas(x, t), 'ko1');
+  const v = C.visszavon(l, 'ko1');
+  ellenoriz(C.resztvevo(v, F1).egeszseg === C.resztvevo(cs, F1).egeszseg, 'a sebzésosztás visszavonható');
+
+  const fa = C.felreAllitas(JSON.parse(JSON.stringify(cs)), F1);
+  ellenoriz(C.resztvevo(fa, F1).allapot === 'inaktiv' && !C.cselekvesEngedett || C.resztvevo(fa, F1).allapot === 'inaktiv', 'félreállítva: inaktív állapot');
+  ellenoriz(C.ALLAPOT_NEV.inaktiv === 'félreállítva', 'az állapot magyar neve');
+  ellenoriz(C.resztvevo(fa, F1).kezdemenyezes && C.resztvevo(fa, F1).egeszseg === C.resztvevo(cs, F1).egeszseg, 'a kezdeményezése és az Egészsége megmarad');
+  const futo = C.csataKezdes(JSON.parse(JSON.stringify(fa)));
+  const sor = [];
+  let x = futo;
+  for (let i = 0; i < 6 && x.soron; i++) { sor.push(x.soron); x = C.kovetkezo(x); }
+  ellenoriz(sor.length > 0 && !sor.includes(F1) && C.sorrendSzamol(JSON.parse(JSON.stringify(fa))).sorrend.length >= 1, 'a félreállított kimarad a körökből', sor);
+  const hoz = C.visszaHozas(JSON.parse(JSON.stringify(fa)), F1);
+  ellenoriz(C.resztvevo(hoz, F1).allapot === 'aktiv' && !('elozo_allapot' in C.resztvevo(hoz, F1)), 'visszahozva újra harcol');
+  // haldokló félreállítása és visszahozása: az állapot megmarad, a haldoklás számlálója újraindul
+  let hd = C.sebzesAlkalmazas(JSON.parse(JSON.stringify(cs)), id('Lia'), 99);
+  ellenoriz(C.resztvevo(hd, id('Lia')).allapot === 'haldoklik', 'a karakter nullán haldoklik (előfeltétel)');
+  hd = C.visszaHozas(C.felreAllitas(hd, id('Lia')), id('Lia'));
+  ellenoriz(C.resztvevo(hd, id('Lia')).allapot === 'haldoklik' && C.resztvevo(hd, id('Lia')).haldoklas_kor > 0, 'a haldokló visszahozva haldokló marad, a számláló újraindul');
+  ellenoriz(C.visszaHozas(JSON.parse(JSON.stringify(cs)), F1).resztvevok.length === cs.resztvevok.length && C.resztvevo(C.visszaHozas(JSON.parse(JSON.stringify(cs)), F1), F1).allapot === 'aktiv', 'aktív résztvevő visszahozása nem változtat');
+}
+
 console.log(hibak ? `\n${hibak} HIBA (${db} ellenőrzésből)` : `\nMind a ${db} ellenőrzés sikeres.`);
 process.exit(hibak ? 1 : 0);

@@ -143,6 +143,24 @@ ellenoriz(kn.tamadasok.length === kn.lap.fegyverek.filter((w) => w.felszerelve !
   ellenoriz(LN.nezetKezivel(kn, undefined) === kn, 'módosítás nélkül ugyanaz a nézet');
 }
 
+// ---------- Arkánlövés a mágus csatanézetében ----------
+{
+  const mg = uresKarakter({ nev: 'Lucy' });
+  mg.faj = 'faj_human'; mg.osztaly = 'osz_mage'; mg.keszites.modszer = 'vasarlas'; mg.keszites.allapot = 'kesz';
+  mg.tulajdonsag_alap = { tul_accuracy: 2, tul_communication: 0, tul_constitution: 1, tul_dexterity: 1, tul_fighting: 0, tul_intelligence: 3, tul_perception: 1, tul_strength: 0, tul_willpower: 3 };
+  mg.szintek = [{ ...uresSzint(1), egeszseg_dobas: 3, mp_dobas: 5, kapott: [] }];
+  const lapM = LN.lenyNezet({ tipus: 'karakter', adat: mg }, LAPOK);
+  const ark = lapM.tamadasok.find((t) => t.kulcs === LN.ARKANLOVES);
+  ellenoriz(!!ark && ark.tavolsagi && ark.tulajdonsag === 'tul_accuracy' && ark.tamadas === 2, 'a mágusnak van Arkánlövés támadása a csatanézetben', ark);
+  ellenoriz(ark && ark.sebzes === '1d6+3' && ark.hatotav === '16 yard', 'Arkánlövés: 1d6 + Akaraterő, 16 yard', ark);
+  ellenoriz(ark && !ark.eros_loves && !ark.varazsloves, 'az Erős lövés és a Varázslövés még nincs meg (alacsony szint)');
+  ellenoriz(lapM.tamadasok[0].kulcs === LN.ARKANLOVES, 'az Arkánlövés a támadások élén áll');
+  const harcos = LN.lenyNezet({ tipus: 'karakter', adat: uresKarakter({ nev: 'Nincs' }) }, LAPOK);
+  ellenoriz(!harcos.tamadasok.some((t) => t.kulcs === LN.ARKANLOVES), 'az Arkánlövés nélküli karakternek nincs');
+  const kezi = LN.nezetKezivel(lapM, { [LN.ARKANLOVES]: { sebzes: '1d6+5' } });
+  ellenoriz(kezi.tamadasok.find((t) => t.kulcs === LN.ARKANLOVES).sebzes === '1d6+5', 'a DM felülírhatja az Arkánlövés sebzését csatára');
+}
+
 // ---------- Lista és szűrés ----------
 let l = LN.szornySzures(LAPOK['Szörnyek']);
 ellenoriz(l.length === 2 && l[0].id === 'szo_kicsi', 'az inaktív kimarad, a Csekély előbb');

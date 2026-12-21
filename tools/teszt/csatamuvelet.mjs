@@ -196,5 +196,29 @@ if (process.env.FAGE_SZABALYOK) {
   ellenoriz(gy.every((v) => { const a = M.varazslatAdat(v); return a.gyogyitas || a.gyogyitas_mp; }), 'a gyógyító varázslatok értelmezhetők');
 }
 
+// ---- Mágiapontba kerülő támadás (Erős lövés) ----
+{
+  let c = C.csataOsszecsapasbol(o, (p) => ADAT[p.forras.id]);
+  const rid = (nev) => c.resztvevok.find((r) => r.nev === nev).id;
+  const l = rid('Lia'), o1 = rid('Ork 1');
+  [[l, 20], [rid('Dorn'), 12], [o1, 8]].forEach(([r, osszeg]) => { c = M.muveletLepes(c, { tipus: 'kezdemenyezes', r, osszeg, sarkany: 1, tul: 1, kockak: [1, 1, 1] }, C.ujKulcs()); });
+  c = C.csataKezdes(c);
+  const e = (m, ir) => M.muveletEllenorzes(c, m, { iranyitott: ir });
+  const mp0 = C.resztvevo(c, l).magiapont;
+  ellenoriz(c.soron === l, 'Lia van soron');
+  ellenoriz(e({ tipus: 'tamadas', r: l, cel: o1, cselekves: 'tamadas', mp: 99 }, [l]) === 'Nincs elég Mágiapont.', 'a támadás Mágiapont-költsége ellenőrzött');
+  ellenoriz(e({ tipus: 'tamadas', r: l, cel: o1, cselekves: 'tamadas', mp: -1 }, [l]) === 'Hibás Mágiapont.', 'negatív Mágiapont nem fogadható el');
+  ellenoriz(e({ tipus: 'tamadas', r: l, cel: o1, cselekves: 'tamadas', mp: 2 }, [l]) === null, 'a fedezett Mágiapont elfogadott');
+  const mt = { tipus: 'tamadas', r: l, cel: o1, cselekves: 'tamadas', tamadas: { nev: 'Arkánlövés' }, osszeg: 8, talalat: false, sebzes: 0, mp: 2 };
+  const leir = M.muveletLeiras(c, mt);
+  const c2 = M.muveletLepes(JSON.parse(JSON.stringify(c)), mt, C.ujKulcs());
+  ellenoriz(C.resztvevo(c2, l).magiapont === mp0 - 2, 'a mellé ment Erős lövés is elviszi a 2 Mágiapontot', C.resztvevo(c2, l).magiapont);
+  ellenoriz(/2 MP/.test(leir), 'a napló jelzi a Mágiapontot', leir);
+  const c3 = M.muveletLepes(JSON.parse(JSON.stringify(c)), { ...mt, osszeg: 15, talalat: true, sebzes: 9 }, C.ujKulcs());
+  ellenoriz(C.resztvevo(c3, l).magiapont === mp0 - 2 && C.resztvevo(c3, o1).egeszseg < C.resztvevo(c, o1).egeszseg, 'találatnál a sebzés és a Mágiapont is érvényesül');
+  const c4 = C.visszavon(JSON.parse(JSON.stringify(c3)), c3.visszavonas[c3.visszavonas.length - 1].kulcs);
+  ellenoriz(C.resztvevo(c4, l).magiapont === mp0, 'visszavonásnál a Mágiapont visszajár');
+}
+
 console.log(hibak ? `\n${hibak} hiba (${db} ellenőrzésből).` : `\nMind a ${db} ellenőrzés sikeres.`);
 process.exit(hibak ? 1 : 0);

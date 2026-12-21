@@ -4,7 +4,8 @@
 // A mesterjátékos a kampány összes karakterét, a követő irányítója a követőt is vezeti (a háttér jelöli: iranyithato).
 // A lépés műveletként megy a háttérbe (combat.player, csatamuvelet.js); a képernyő előbb változik (a szűrt csatán
 // alkalmazva), és a háttér válasza után a friss állapot váltja le. Terv: claude/csata-terv.md, „Játékos oldal”.
-import { html, K, useApp, useState, useEffect, useMemo, Uzenet, Valaszto, elojel } from './kozos.js';
+import { html, K, useApp, useState, useEffect, useMemo, Uzenet, Valaszto, Tipp, elojel } from './kozos.js';
+import * as SG from '../jatek/csatasugo.js';
 import { Kockadobo } from './kockadobo.js';
 import { TamadasAblak, GyogyitasAblak, VarazslatAblak, CelpontProbak, forrasNezet, kezdemenyezesOssze, varazsloVarazslatai } from './csata.js';
 import * as C from '../jatek/csata.js';
@@ -172,34 +173,34 @@ function SajatResztvevo({ r, nz, cs, lapok, vegrehajt, setAblak }) {
     ${soron && harcol ? html`<div className="verem">
       <p className="halvany kicsi" style=${{ margin: 0 }}>${C.cselekvesSzoveg(r)}</p>
       <div className="gombsor">
-        ${tamadasok.map((t) => html`<${K.Button} key=${t.kulcs} size="lg" variant="primary" disabled=${!fo}
-          onClick=${() => setAblak({ tipus: 'tamadas', r: r.id, cselekves: 'tamadas', tamadas: t.kulcs })}>${t.nev_hu} ${elojel(t.tamadas)}<//>`)}
-        ${varazsol ? html`<${K.Button} size="lg" variant="primary" disabled=${!mellek} onClick=${() => setAblak({ tipus: 'varazslat', r: r.id })}>Varázslat<//>` : null}
+        ${tamadasok.map((t) => html`<${Tipp} key=${t.kulcs} cim=${t.nev_hu} szoveg=${SG.tamadasSugo(t)}><${K.Button} size="lg" variant="primary" disabled=${!fo}
+          onClick=${() => setAblak({ tipus: 'tamadas', r: r.id, cselekves: 'tamadas', tamadas: t.kulcs })}>${t.nev_hu} ${elojel(t.tamadas)}<//><//>`)}
+        ${varazsol ? html`<${Tipp} szoveg=${SG.SUGO.varazslat}><${K.Button} size="lg" variant="primary" disabled=${!mellek} onClick=${() => setAblak({ tipus: 'varazslat', r: r.id })}>Varázslat<//><//>` : null}
       </div>
       <div className="gombsor">
-        <${K.Button} size="md" variant="secondary" disabled=${!fo} onClick=${() => vegrehajt({ tipus: 'cselekves', r: r.id, kulcs: 'vedekezes' })}>Védekezés<//>
-        <${K.Button} size="md" variant="secondary" disabled=${!fo || !nz} onClick=${() => setAblak({ tipus: 'gyogyitas', r: r.id })}>Gyógyítás<//>
-        <${K.Button} size="md" variant="secondary" disabled=${!mellek} onClick=${() => vegrehajt({ tipus: 'cselekves', r: r.id, kulcs: 'celzas' })}>Célzás (m)<//>
-        ${C.vanFeltetel(r, 'fekszik') ? html`<${K.Button} size="md" variant="primary" disabled=${!mellek} onClick=${() => vegrehajt({ tipus: 'cselekves', r: r.id, kulcs: 'mozgas' })}>Felállás (m)<//>` : null}
-        ${C.vanFeltetel(r, 'lefegyverezve') ? html`<${K.Button} size="md" variant="primary" disabled=${!mellek} onClick=${() => vegrehajt({ tipus: 'cselekves', r: r.id, kulcs: 'keszenlet' })}>Fegyver vissza (m)<//>` : null}
+        <${Tipp} cim="Védekezés" szoveg=${SG.cselekvesSugo('vedekezes')}><${K.Button} size="md" variant="secondary" disabled=${!fo} onClick=${() => vegrehajt({ tipus: 'cselekves', r: r.id, kulcs: 'vedekezes' })}>Védekezés<//><//>
+        <${Tipp} cim="Gyógyítás" szoveg=${SG.cselekvesSugo('gyogyitas')}><${K.Button} size="md" variant="secondary" disabled=${!fo || !nz} onClick=${() => setAblak({ tipus: 'gyogyitas', r: r.id })}>Gyógyítás<//><//>
+        <${Tipp} cim="Célzás" szoveg=${SG.cselekvesSugo('celzas')}><${K.Button} size="md" variant="secondary" disabled=${!mellek} onClick=${() => vegrehajt({ tipus: 'cselekves', r: r.id, kulcs: 'celzas' })}>Célzás (m)<//><//>
+        ${C.vanFeltetel(r, 'fekszik') ? html`<${Tipp} cim="Felállás" szoveg=${SG.cselekvesSugo('mozgas')}><${K.Button} size="md" variant="primary" disabled=${!mellek} onClick=${() => vegrehajt({ tipus: 'cselekves', r: r.id, kulcs: 'mozgas' })}>Felállás (m)<//><//>` : null}
+        ${C.vanFeltetel(r, 'lefegyverezve') ? html`<${Tipp} cim="Fegyver vissza" szoveg=${SG.cselekvesSugo('keszenlet')}><${K.Button} size="md" variant="primary" disabled=${!mellek} onClick=${() => vegrehajt({ tipus: 'cselekves', r: r.id, kulcs: 'keszenlet' })}>Fegyver vissza (m)<//><//>` : null}
       </div>
       ${!tamadasok.length && nz ? html`<p className="halvany kicsi" style=${{ margin: 0 }}>Nincs támadása.</p>` : null}
       <details className="lenyilo">
         <summary>Más cselekvés</summary>
         <div className="verem">
-          <div className="gombsor gombsor--szoros">${egyeb.map((a) => html`<${K.Button} key=${a.kulcs} size="sm" variant="quiet" title=${a.leiras || a.en}
+          <div className="gombsor gombsor--szoros">${egyeb.map((a) => html`<${Tipp} key=${a.kulcs} cim=${a.nev} szoveg=${SG.cselekvesSugo(a)}><${K.Button} size="sm" variant="quiet"
             disabled=${!C.cselekvesEngedett(r, a.fajta) || (a.kulcs === 'futas' && C.vanFeltetel(r, 'fekszik'))} onClick=${() => vegrehajt({ tipus: 'cselekves', r: r.id, kulcs: a.kulcs })}
-            >${a.nev}${a.fajta === 'mellek' ? ' (m)' : ''}${a.kulcs === 'mozgas' && C.vanFeltetel(r, 'fekszik') ? ': felállás' : ''}<//>`)}</div>
+            >${a.nev}${a.fajta === 'mellek' ? ' (m)' : ''}${a.kulcs === 'mozgas' && C.vanFeltetel(r, 'fekszik') ? ': felállás' : ''}<//><//>`)}</div>
           <div className="sorban">
             <${K.TextField} label="Szabad leírás" placeholder="például ital, Lefegyverzés" value=${szabad} onChange=${(e) => setSzabad(e.target.value)}/>
             <${Valaszto} label="Fajta" value=${szabadFajta} onChange=${setSzabadFajta} opciok=${[{ value: 'fo', label: 'fő' }, { value: 'mellek', label: 'mellék' }, { value: 'szabad', label: 'szabad' }]}/>
-            <${K.Button} disabled=${!szabad.trim() || !C.cselekvesEngedett(r, szabadFajta)}
-              onClick=${() => { const t = szabad.trim(); setSzabad(''); vegrehajt({ tipus: 'cselekves', r: r.id, szabad: { nev: t, fajta: szabadFajta } }); }}>Rögzítés<//>
+            <${Tipp} szoveg=${SG.SUGO.rogzites}><${K.Button} disabled=${!szabad.trim() || !C.cselekvesEngedett(r, szabadFajta)}
+              onClick=${() => { const t = szabad.trim(); setSzabad(''); vegrehajt({ tipus: 'cselekves', r: r.id, szabad: { nev: t, fajta: szabadFajta } }); }}>Rögzítés<//><//>
           </div>
         </div>
       </details>
     </div>` : null}
-    ${soron ? html`<div className="gombsor"><${K.Button} size="lg" variant=${harcol ? 'secondary' : 'primary'} onClick=${() => vegrehajt({ tipus: 'kovetkezo', r: r.id })}>Kész, a köröm vége<//></div>` : null}
+    ${soron ? html`<div className="gombsor"><${Tipp} szoveg=${SG.SUGO.kor_vege}><${K.Button} size="lg" variant=${harcol ? 'secondary' : 'primary'} onClick=${() => vegrehajt({ tipus: 'kovetkezo', r: r.id })}>Kész, a köröm vége<//><//></div>` : null}
   </div>`;
 }
 

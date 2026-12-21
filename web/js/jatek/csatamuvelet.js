@@ -10,7 +10,7 @@
 //   kezdemenyezes  { osszeg, sarkany, tul, kockak, kezi }
 //   cselekves      { kulcs } vagy { szabad: { nev, fajta } }
 //   kovetkezo      {}
-//   tamadas        { cel, cselekves, tamadas: { nev, atuto }, osszeg, talalat, sebzes, pancel?, fel_pancel, kegyelem,
+//   tamadas        { cel, cselekves, tamadas: { nev, atuto }, mp?, osszeg, talalat, sebzes, pancel?, fel_pancel, kegyelem,
 //                    masodik: { cel, sebzes } | null, hatasok: { fekszik, vedoallas, atvetel, villam }, mutatvanyok: [név], mutatvany_mp }
 //   gyogyitas      { cel, mennyi }
 //   varazslat      { varazslat: { id, nev }, fajta, mp, siker, osszeg, celok: [id], proba: { tul, fokuszok, celertek, nev } | null,
@@ -253,9 +253,10 @@ export function muveletLeiras(cs, m) {
     case 'tamadas': {
       const e = tamadasEredmeny(cs, m);
       const mut = mutatvanySor(m);
+      const mp = szam(m.mp) > 0 ? ` · ${szam(m.mp)} MP elköltve` : '';
       return e.talalat
-        ? `${ki} → ${nevE(cs, m.cel)}: ${e.v1} sebzés${e.v2 ? `, ${nevE(cs, m.masodik.cel)}: ${e.v2}` : ''}${mut}`
-        : `${ki} → ${nevE(cs, m.cel)}: nem talált`;
+        ? `${ki} → ${nevE(cs, m.cel)}: ${e.v1} sebzés${e.v2 ? `, ${nevE(cs, m.masodik.cel)}: ${e.v2}` : ''}${mp}${mut}`
+        : `${ki} → ${nevE(cs, m.cel)}: nem talált${mp}`;
     }
     case 'gyogyitas': return szam(m.mennyi) > 0 ? `${ki} gyógyítja: ${nevE(cs, m.cel)} +${szam(m.mennyi)}` : `${ki} gyógyítása nem sikerült (${nevE(cs, m.cel)})`;
     case 'varazslat': {
@@ -306,6 +307,8 @@ export function muveletAlkalmazas(x, m) {
       const a = C.cselekvesAdat(m.cselekves) || C.cselekvesAdat('tamadas');
       C.cselekvesRogzites(x, m.r, a.fajta, a.nev);
       C.tamadasUtan(x, m.r);
+      // Mágiapontba kerülő támadás (Erős lövés): a támadás előtt fizetik, találattól függetlenül.
+      if (szam(m.mp) > 0 && r && r.magiapont !== null && r.magiapont !== undefined) C.magiapontBeallitas(x, m.r, r.magiapont - szam(m.mp));
       if (m.cselekves === 'mindent_bele') C.hatasHozzaadas(x, m.r, { nev: 'Mindent bele', cel: 'vedekezes', ertek: -1, lejar: 'sajat' });
       if (!e.talalat) return x;
       const cel = C.resztvevo(x, m.cel);
@@ -442,6 +445,8 @@ export function muveletEllenorzes(cs, m, { iranyitott = [], dm = false, szerzo =
   if (m.tipus === 'tamadas') {
     if (!cel(m.cel)) return 'Nincs ilyen célpont.';
     if (m.masodik && !cel(m.masodik.cel)) return 'Nincs ilyen második célpont.';
+    if (szam(m.mp) < 0) return 'Hibás Mágiapont.';
+    if (szam(m.mp) > 0 && (r.magiapont === null || r.magiapont === undefined || szam(m.mp) > r.magiapont)) return 'Nincs elég Mágiapont.';
   }
   if (m.tipus === 'gyogyitas') {
     const c = C.resztvevo(cs, m.cel);

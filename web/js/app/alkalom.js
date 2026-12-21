@@ -682,7 +682,7 @@ function CsapatAllapot({ allapot }) {
   const lapok = useLapok(karakterek);
   const futo = (allapot.csatak || []).filter((c) => c.allapot !== 'lezart' && c.adat && Array.isArray(c.adat.resztvevok));
   const feltetelek = (id) => futo.flatMap((cs) => cs.adat.resztvevok.filter((r) => r.forras && r.forras.tipus === 'karakter' && r.forras.id === id)
-    .flatMap((r) => (r.allapot && r.allapot !== 'aktiv' ? [{ id: r.id + r.allapot, nev: r.allapot === 'haldoklik' ? 'haldoklik' : r.allapot === 'halott' ? 'meghalt' : 'kiesett', veszely: true }] : [])
+    .flatMap((r) => (r.allapot && r.allapot !== 'aktiv' ? [{ id: r.id + r.allapot, nev: r.allapot === 'haldoklik' ? 'haldoklik' : r.allapot === 'halott' ? 'meghalt' : r.allapot === 'inaktiv' ? 'félreállítva' : 'kiesett', veszely: true }] : [])
       .concat((r.feltetelek || []).map((f) => ({ id: f.id, nev: f.nev || f.kulcs })))));
   return html`<${K.Panel} title="Csapat">
     ${karakterek.length ? html`<ul className="csapatlista">${karakterek.map((c) => {

@@ -7,8 +7,9 @@
 // A támadás, varázslat, gyógyítás és a célpont próbája ablakai közösek a játékos Csata sávjával (csatasav.js).
 import {
   html, K, useApp, useState, useEffect, useMemo, useRef, useLekeres, useMuvelet, navigal, Ikon, Betoltes, Uzenet, Valaszto, Jelolo,
-  Parbeszed, Sugo, elojel
+  Parbeszed, Sugo, Tipp, elojel
 } from './kozos.js';
+import * as SG from '../jatek/csatasugo.js';
 import { useKampanyAllapot, useDobasok } from './jatek.js';
 import { KampanyNaplo } from './dobasnaplo.js';
 import { Kockadobo } from './kockadobo.js';
@@ -479,7 +480,7 @@ function KorPanel({ cs, vegrehajt, lezart }) {
     ${soron ? html`<p style=${{ margin: 0 }}>Soron: <strong>${soron.nev}</strong> <span className="halvany kicsi">(${C.cselekvesSzoveg(soron)})</span></p>`
       : html`<${Uzenet} tonus="warning">Nincs, aki cselekedhetne (mindenki kiesett, haldoklik vagy rejtett).<//>`}
     <div className="gombsor">
-      <${K.Button} variant="primary" disabled=${lezart || !soron} onClick=${() => vegrehajt({ tipus: 'kovetkezo', r: soron.id })}>Kész, következő${kov ? `: ${kov}` : ''}<//>
+      <${Tipp} szoveg=${SG.SUGO.kovetkezo}><${K.Button} variant="primary" disabled=${lezart || !soron} onClick=${() => vegrehajt({ tipus: 'kovetkezo', r: soron.id })}>Kész, következő${kov ? `: ${kov}` : ''}<//><//>
     </div>
   <//>`;
 }
@@ -546,6 +547,46 @@ function CsataNaploPanel({ cs }) {
 
 // ---------------- Egy résztvevő: cselekvések, Egészség, feltételek ----------------
 
+// A DM gyorsműveletei (8.1): sebzésosztás egy vagy több résztvevőnek, állapot gyorsgombok, félreállítás, eltávolítás.
+function DmGyors({ cs, r, lep }) {
+  const [mennyi, setMennyi] = useState('');
+  const [tobb, setTobb] = useState([]);
+  const [torles, setTorles] = useState(false);
+  const n = parseInt(mennyi, 10);
+  const celok = [r.id].concat(tobb.filter((x) => x !== r.id && C.resztvevo(cs, x)));
+  const ossz = (mod) => {
+    const terv = C.sebzesOsztasTerv(cs, celok, n, mod);
+    if (!terv.length) return;
+    setMennyi('');
+    lep(C.sebzesOsztasSzoveg(terv, mod), (x) => C.sebzesOsztas(x, C.sebzesOsztasTerv(x, celok, n, mod)));
+  };
+  const masok = cs.resztvevok.filter((x) => x.id !== r.id && x.allapot !== 'halott');
+  const ap = (a, felirat, tipp) => html`<${Tipp} szoveg=${tipp}><${K.Button} size="sm" variant=${r.allapot === a ? 'primary' : 'secondary'} disabled=${r.allapot === a}
+    onClick=${() => lep(`${r.nev}: ${C.ALLAPOT_NEV[a]} (DM)`, (x) => C.allapotBeallitas(x, r.id, a))}>${felirat}<//><//>`;
+  const inaktiv = r.allapot === 'inaktiv';
+  return html`<div className="verem" style=${{ gap: 'var(--space-2)' }}>
+    <p className="cimke" style=${{ margin: 0 }}>DM gyorsműveletek</p>
+    <div className="sorban">
+      <${K.TextField} label="Sebzés" inputMode="numeric" value=${mennyi} onChange=${(e) => setMennyi(e.target.value.replace(/[^0-9]/g, '').slice(0, 3))}/>
+      <${Tipp} szoveg=${SG.SUGO.dm_sebzes_pancellal}><${K.Button} disabled=${!(n > 0)} onClick=${() => ossz('pancellal')}>Páncéllal${celok.length > 1 ? ` (${celok.length} célpont)` : ''}<//><//>
+      <${Tipp} szoveg=${SG.SUGO.dm_sebzes_atuto}><${K.Button} variant="secondary" disabled=${!(n > 0)} onClick=${() => ossz('atuto')}>Páncél nélkül<//><//>
+    </div>
+    ${masok.length ? html`<details className="lenyilo"><summary>További célpontok${tobb.length ? ` (${tobb.length})` : ''}</summary>
+      <div className="csipek">${masok.map((x) => html`<${Jelolo} key=${x.id} checked=${tobb.includes(x.id)}
+        onChange=${(b) => setTobb(b ? tobb.concat([x.id]) : tobb.filter((y) => y !== x.id))}>${x.nev}<//>`)}</div></details>` : null}
+    <div className="gombsor">
+      ${ap('aktiv', 'Harcol', SG.SUGO.dm_harcol)}${ap('haldoklik', 'Haldoklik', SG.SUGO.dm_haldoklik)}${ap('kiesett', 'Kiesett', SG.SUGO.dm_kiesett)}${ap('halott', 'Meghalt', SG.SUGO.dm_halott)}
+      ${inaktiv
+        ? html`<${Tipp} szoveg=${SG.SUGO.dm_visszahoz}><${K.Button} size="sm" onClick=${() => lep(`${r.nev} visszatér a csatába (DM)`, (x) => C.visszaHozas(x, r.id))}>Visszahozás<//><//>`
+        : html`<${Tipp} szoveg=${SG.SUGO.dm_felreallit}><${K.Button} size="sm" variant="secondary" onClick=${() => lep(`${r.nev} félreállítva (DM)`, (x) => C.felreAllitas(x, r.id))}>Félreállítás<//><//>`}
+      ${torles
+        ? html`<${K.Button} size="sm" variant="danger" onClick=${() => { setTorles(false); lep(`${r.nev} eltávolítva a csatából (DM)`, (x) => C.resztvevoTorles(x, r.id)); }}>Biztosan eltávolítom<//>
+          <${K.Button} size="sm" variant="quiet" onClick=${() => setTorles(false)}>Mégsem<//>`
+        : html`<${Tipp} szoveg=${SG.SUGO.dm_eltavolit}><${K.Button} size="sm" variant="quiet" onClick=${() => setTorles(true)}>Eltávolítás<//><//>`}
+    </div>
+  </div>`;
+}
+
 function ResztvevoPanel({ cs, r, nz, lep, vegrehajt, setAblak, lapok, dobasNaplo }) {
   const [szam, setSzam] = useState('');
   const [fegyverSzerk, setFegyverSzerk] = useState(null);
@@ -567,8 +608,8 @@ function ResztvevoPanel({ cs, r, nz, lep, vegrehajt, setAblak, lapok, dobasNaplo
   const varazsol = nz && lapok && varazsloVarazslatai(nz, lapok).length > 0;
   const harcolhat = r.allapot === 'aktiv' && !r.rejtett;
   return html`<${K.Panel} title=${r.nev} actions=${r.forras.tipus === 'karakter'
-      ? html`<${K.Button} size="sm" variant="quiet" onClick=${() => navigal('/dm/karakter/' + r.forras.id)}>Karakterlap<//>`
-      : html`<${K.Button} size="sm" variant="quiet" onClick=${() => setAblak({ tipus: 'statblokk', r })}>Statblokk<//>`}>
+      ? html`<${Tipp} szoveg=${SG.SUGO.karakterlap}><${K.Button} size="sm" variant="quiet" onClick=${() => navigal('/dm/karakter/' + r.forras.id)}>Karakterlap<//><//>`
+      : html`<${Tipp} szoveg=${SG.SUGO.statblokk}><${K.Button} size="sm" variant="quiet" onClick=${() => setAblak({ tipus: 'statblokk', r })}>Statblokk<//><//>`}>
     <div className="verem">
       <div className="cimkek">
         <${K.Badge} tone=${ALLAPOT_TONUS[r.allapot]}>${C.ALLAPOT_NEV[r.allapot]}<//>
@@ -584,12 +625,12 @@ function ResztvevoPanel({ cs, r, nz, lep, vegrehajt, setAblak, lapok, dobasNaplo
       ${harcolhat && nz ? html`<div>
         <p className="cimke" style=${{ margin: 0 }}>Támadás</p>
         <div className="gombsor gombsor--szoros">
-          ${nz.tamadasok.filter((t) => t.tamadas !== null).map((t) => html`<${K.Button} key=${t.kulcs} size="sm" variant=${soron ? 'primary' : 'secondary'}
+          ${nz.tamadasok.filter((t) => t.tamadas !== null).map((t) => html`<${Tipp} key=${t.kulcs} cim=${t.nev_hu} szoveg=${SG.tamadasSugo(t)}><${K.Button} size="sm" variant=${soron ? 'primary' : 'secondary'}
             disabled=${!C.cselekvesEngedett(r, 'fo')} onClick=${() => setAblak({ tipus: 'tamadas', tamado: r.id, cselekves: 'tamadas', tamadas: t.kulcs })}>
-            ${t.nev_hu} ${elojel(t.tamadas)} (${t.sebzes || '?'})<//>`)}
+            ${t.nev_hu} ${elojel(t.tamadas)} (${t.sebzes || '?'})<//><//>`)}
           ${!nz.tamadasok.length ? html`<span className="halvany kicsi">Nincs támadása.</span>` : null}
-          ${varazsol ? html`<${K.Button} size="sm" variant=${soron ? 'primary' : 'secondary'} disabled=${!C.cselekvesEngedett(r, 'mellek')}
-            onClick=${() => setAblak({ tipus: 'varazslat', varazslo: r.id })}>Varázslat<//>` : null}
+          ${varazsol ? html`<${Tipp} szoveg=${SG.SUGO.varazslat}><${K.Button} size="sm" variant=${soron ? 'primary' : 'secondary'} disabled=${!C.cselekvesEngedett(r, 'mellek')}
+            onClick=${() => setAblak({ tipus: 'varazslat', varazslo: r.id })}>Varázslat<//><//>` : null}
         </div>
       </div>` : null}
 
@@ -615,28 +656,30 @@ function ResztvevoPanel({ cs, r, nz, lep, vegrehajt, setAblak, lapok, dobasNaplo
       ${harcolhat ? html`<div>
         <p className="cimke" style=${{ margin: 0 }}>Cselekvések</p>
         <div className="gombsor gombsor--szoros">
-          ${C.CSELEKVESEK.filter((x) => x.kulcs !== 'tamadas').map((a) => html`<${K.Button} key=${a.kulcs} size="sm" variant="quiet" title=${a.leiras || a.en}
-            disabled=${!C.cselekvesEngedett(r, a.fajta) || (a.tamadas && !nz) || (a.kulcs === 'futas' && C.vanFeltetel(r, 'fekszik'))} onClick=${() => cselekves(a.kulcs)}>${a.nev}${a.fajta === 'mellek' ? ' (m)' : ''}<//>`)}
+          ${C.CSELEKVESEK.filter((x) => x.kulcs !== 'tamadas').map((a) => html`<${Tipp} key=${a.kulcs} cim=${a.nev} szoveg=${SG.cselekvesSugo(a)}><${K.Button} size="sm" variant="quiet"
+            disabled=${!C.cselekvesEngedett(r, a.fajta) || (a.tamadas && !nz) || (a.kulcs === 'futas' && C.vanFeltetel(r, 'fekszik'))} onClick=${() => cselekves(a.kulcs)}>${a.nev}${a.fajta === 'mellek' ? ' (m)' : ''}<//><//>`)}
         </div>
         <div className="sorban" style=${{ marginTop: 'var(--space-2)' }}>
           <${K.TextField} label="Más cselekvés" placeholder="például Lefegyverzés, ital" value=${szabad} onChange=${(e) => setSzabad(e.target.value)}/>
           <${Valaszto} label="Fajta" value=${szabadFajta} onChange=${setSzabadFajta} opciok=${[{ value: 'fo', label: 'fő' }, { value: 'mellek', label: 'mellék' }, { value: 'szabad', label: 'szabad' }]}/>
-          <${K.Button} disabled=${!szabad.trim() || !C.cselekvesEngedett(r, szabadFajta)}
-            onClick=${() => { const t = szabad.trim(); setSzabad(''); vegrehajt({ tipus: 'cselekves', r: r.id, szabad: { nev: t, fajta: szabadFajta } }); }}>Rögzítés<//>
+          <${Tipp} szoveg=${SG.SUGO.rogzites}><${K.Button} disabled=${!szabad.trim() || !C.cselekvesEngedett(r, szabadFajta)}
+            onClick=${() => { const t = szabad.trim(); setSzabad(''); vegrehajt({ tipus: 'cselekves', r: r.id, szabad: { nev: t, fajta: szabadFajta } }); }}>Rögzítés<//><//>
         </div>
         <div className="gombsor gombsor--szoros">
-          <${K.Button} size="sm" variant="quiet" onClick=${() => lep(`${r.nev}: +1 cselekvés (DM)`, (x) => C.cselekvesFeloldas(x, r.id))}>+1 cselekvés (DM)<//>
-          <${K.Button} size="sm" variant="quiet" onClick=${() => lep(`${r.nev} a sorrend élére`, (x) => C.sorrendElere(x, r.id))}>A sorrend élére<//>
+          <${Tipp} szoveg=${SG.SUGO.cselekves_dm}><${K.Button} size="sm" variant="quiet" onClick=${() => lep(`${r.nev}: +1 cselekvés (DM)`, (x) => C.cselekvesFeloldas(x, r.id))}>+1 cselekvés (DM)<//><//>
+          <${Tipp} szoveg=${SG.SUGO.sorrend_elere}><${K.Button} size="sm" variant="quiet" onClick=${() => lep(`${r.nev} a sorrend élére`, (x) => C.sorrendElere(x, r.id))}>A sorrend élére<//><//>
         </div>
         <${Sugo} cim="Cselekvések">Körönként egy fő és egy mellék, vagy két mellék cselekvés (AK 33.). Az (m) a mellék cselekvés. A Védekezés és a Célzás hatását a felület alkalmazza, a többi csak jelölés: a hatásuk a mesélésben dől el.<//>
       </div>` : null}
+
+      <${DmGyors} cs=${cs} r=${r} lep=${lep}/>
 
       <div>
         <p className="cimke" style=${{ margin: 0 }}>Egészség kézzel</p>
         <div className="sorban">
           <${K.TextField} label="Mennyi" inputMode="numeric" value=${szam} onChange=${(e) => setSzam(e.target.value.replace(/[^0-9]/g, '').slice(0, 3))}/>
-          <${K.Button} disabled=${!(n > 0)} onClick=${() => { setSzam(''); lep(`${r.nev}: ${n} sebzés (kézi, páncél nélkül)`, (x) => C.sebzesAlkalmazas(x, r.id, n)); }}>Sebzés<//>
-          <${K.Button} disabled=${!(n > 0)} onClick=${() => { setSzam(''); lep(`${r.nev}: ${n} gyógyulás`, (x) => C.gyogyitas(x, r.id, n)); }}>Gyógyulás<//>
+          <${Tipp} szoveg=${SG.SUGO.sebzes_kezi}><${K.Button} disabled=${!(n > 0)} onClick=${() => { setSzam(''); lep(`${r.nev}: ${n} sebzés (kézi, páncél nélkül)`, (x) => C.sebzesAlkalmazas(x, r.id, n)); }}>Sebzés<//><//>
+          <${Tipp} szoveg=${SG.SUGO.gyogyulas_kezi}><${K.Button} disabled=${!(n > 0)} onClick=${() => { setSzam(''); lep(`${r.nev}: ${n} gyógyulás`, (x) => C.gyogyitas(x, r.id, n)); }}>Gyógyulás<//><//>
         </div>
       </div>
 
@@ -644,26 +687,26 @@ function ResztvevoPanel({ cs, r, nz, lep, vegrehajt, setAblak, lapok, dobasNaplo
         <p className="cimke" style=${{ margin: 0 }}>Mágiapont kézzel</p>
         <div className="sorban">
           <${K.TextField} label="Mennyi" inputMode="numeric" value=${mpSzam} onChange=${(e) => setMpSzam(e.target.value.replace(/[^0-9]/g, '').slice(0, 3))}/>
-          <${K.Button} disabled=${!(mpN > 0)} onClick=${() => { setMpSzam(''); lep(`${r.nev}: −${mpN} MP`, (x) => C.magiapontBeallitas(x, r.id, r.magiapont - mpN)); }}>Levonás<//>
-          <${K.Button} disabled=${!(mpN > 0)} onClick=${() => { setMpSzam(''); lep(`${r.nev}: +${mpN} MP`, (x) => C.magiapontBeallitas(x, r.id, r.magiapont + mpN)); }}>Visszanyerés<//>
+          <${Tipp} szoveg=${SG.SUGO.mp_levon}><${K.Button} disabled=${!(mpN > 0)} onClick=${() => { setMpSzam(''); lep(`${r.nev}: −${mpN} MP`, (x) => C.magiapontBeallitas(x, r.id, r.magiapont - mpN)); }}>Levonás<//><//>
+          <${Tipp} szoveg=${SG.SUGO.mp_vissza}><${K.Button} disabled=${!(mpN > 0)} onClick=${() => { setMpSzam(''); lep(`${r.nev}: +${mpN} MP`, (x) => C.magiapontBeallitas(x, r.id, r.magiapont + mpN)); }}>Visszanyerés<//><//>
         </div>
       </div>` : null}
 
       <div>
         <p className="cimke" style=${{ margin: 0 }}>Feltételek</p>
-        <div className="csipek">${r.feltetelek.map((f) => html`<span key=${f.id} className="csip">${f.nev}${f.lejar_kor ? ` (${f.lejar_kor}. kör elejéig)` : ''}
-          <button type="button" className="csip__gomb" aria-label=${f.nev + ' levétele'} onClick=${() => lep(`${r.nev}: ${f.nev} lekerült`, (x) => C.feltetelTorles(x, r.id, f.id))}>×</button></span>`)}
+        <div className="csipek">${r.feltetelek.map((f) => html`<${Tipp} key=${f.id} cim=${f.nev} szoveg=${SG.feltetelSugo(f.kulcs) + ' A × leveszi.'}><span className="csip">${f.nev}${f.lejar_kor ? ` (${f.lejar_kor}. kör elejéig)` : ''}
+          <button type="button" className="csip__gomb" aria-label=${f.nev + ' levétele'} onClick=${() => lep(`${r.nev}: ${f.nev} lekerült`, (x) => C.feltetelTorles(x, r.id, f.id))}>×</button></span><//>`)}
           ${!r.feltetelek.length ? html`<span className="halvany kicsi">Nincs.</span>` : null}</div>
         <div className="sorban">
           <${Valaszto} label="Feltétel" value=${feltetel} onChange=${setFeltetel} opciok=${C.FELTETELEK.map((f) => ({ value: f.kulcs, label: `${f.nev} (${f.en})` })).concat([{ value: '_egyedi', label: 'Egyedi…' }])}/>
           ${feltetel === '_egyedi' ? html`<${K.TextField} label="Neve" value=${egyedi} onChange=${(e) => setEgyedi(e.target.value)}/>` : null}
           <${K.TextField} label="Körök" hint="Üresen: amíg le nem veszed" inputMode="numeric" value=${korok} onChange=${(e) => setKorok(e.target.value.replace(/[^0-9]/g, '').slice(0, 2))}/>
-          <${K.Button} disabled=${feltetel === '_egyedi' && !egyedi.trim()} onClick=${() => {
+          <${Tipp} szoveg=${feltetel === '_egyedi' ? SG.SUGO.feltetel_hozzaad : SG.feltetelSugo(feltetel) + ' ' + SG.SUGO.feltetel_hozzaad}><${K.Button} disabled=${feltetel === '_egyedi' && !egyedi.trim()} onClick=${() => {
             const adat = feltetel === '_egyedi' ? { nev: egyedi.trim(), korok } : { kulcs: feltetel, korok };
             const nev = adat.nev || (C.FELTETELEK.find((f) => f.kulcs === feltetel) || {}).nev;
             setEgyedi(''); setKorok('');
             lep(`${r.nev}: ${nev}`, (x) => C.feltetelHozzaadas(x, r.id, adat));
-          }}>Hozzáadás<//>
+          }}>Hozzáadás<//><//>
         </div>
       </div>
 
@@ -675,7 +718,7 @@ function ResztvevoPanel({ cs, r, nz, lep, vegrehajt, setAblak, lapok, dobasNaplo
           <${Jelolo} checked=${r.fontos} onChange=${(b) => lep(`${r.nev}: ${b ? 'fontos' : 'nem fontos'}`, (x) => C.fontosBeallitas(x, r.id, b))}>Fontos (nullán haldoklik, nem esik ki)<//>
           <${Valaszto} label="Oldal" value=${r.oldal} onChange=${(o) => lep(`${r.nev} oldalt vált`, (x) => C.oldalValtas(x, r.id, o))}
             opciok=${cs.oldalak.map((o) => ({ value: o.id, label: o.nev }))}/>
-          <div className="gombsor"><${K.Button} size="sm" variant="quiet" onClick=${() => lep(`${r.nev} eltávolítva`, (x) => C.resztvevoTorles(x, r.id))}>Eltávolítás a csatából<//></div>
+          
         </div>
       </details>
     </div>
@@ -693,12 +736,13 @@ export function TamadasAblak({ cs, nezetek, lapok, kampany, forrasok, vegrehajt,
   const tamadasok = (nz ? nz.tamadasok : []).filter((t) => t.tamadas !== null);
   const [tKulcs, setTKulcs] = useState(kezdoTamadas || (tamadasok[0] ? tamadasok[0].kulcs : ''));
   const [cselekves, setCselekves] = useState(kezdoCselekves || 'tamadas');
-  const celpontok = O.celpontSorrend(cs, cs.resztvevok.filter((r) => !r.rejtett && r.allapot !== 'halott'), tamado ? tamado.oldal : '', tamadoId);
+  const celpontok = O.celpontSorrend(cs, cs.resztvevok.filter((r) => !r.rejtett && r.allapot !== 'halott' && r.allapot !== 'inaktiv'), tamado ? tamado.oldal : '', tamadoId);
   // Megfélemlítve: a fenyegetőt kell támadnia (AK, Fenyegetés mutatvány)
   const fenyegeto = ((tamado && tamado.feltetelek) || []).find((f) => f.kulcs === 'megfelemlitve' && f.forras);
   const [celId, setCelId] = useState(fenyegeto && celpontok.some((x) => x.id === fenyegeto.forras) ? fenyegeto.forras : (celpontok[0] ? celpontok[0].id : ''));
   const [batorsag, setBatorsag] = useState(null); // Félelmetes varázslat: { kockak, kezi, osszeg, siker }
   const [hosszu, setHosszu] = useState(false);
+  const [eros, setEros] = useState(false); // Erős lövés: 2 MP, +1d6 (az arkánlövés)
   const [kezi, setKezi] = useState('0');
   const [dobas, setDobas] = useState(null); // { kockak, kezi, osszeg, cel, talalat, mp, naploId }
   const [mutNyitva, setMutNyitva] = useState(false);
@@ -736,10 +780,12 @@ export function TamadasAblak({ cs, nezetek, lapok, kampany, forrasok, vegrehajt,
     setDobas({ kockak, kezi: beirt, osszeg: ert.osszeg, talalat: ved === null ? true : ert.eredmeny === 'siker', mp: ert.mutatvanypont, naploId: d.id, cel: celId, ismeretlen: ved === null });
   };
   const mh = C.mutatvanyHatasok(mut ? mut.mutatvanyok : [], lapok);
+  const erosElerheto = !!t.eros_loves && tamado.magiapont !== null && tamado.magiapont !== undefined && tamado.magiapont >= LN.EROS_LOVES_MP;
+  const erosAktiv = erosElerheto && eros;
   const kif = C.sebzesKifejezes(t.sebzes) || { kocka: 1, plusz: 0, ismeretlen: true };
   // d6-os fegyvernél a mutatványok kockái az alapdobásba kerülnek; d3-asnál (ököl) külön d6-os dobás
   const oldal = kif.oldal || 6;
-  const alapKocka = oldal === 6 ? kif.kocka + mh.sebzes_kocka : kif.kocka;
+  const alapKocka = (oldal === 6 ? kif.kocka + mh.sebzes_kocka : kif.kocka) + (erosAktiv && oldal === 6 ? 1 : 0);
   const extraKocka = oldal === 6 ? 0 : mh.sebzes_kocka;
   const kocka = alapKocka + extraKocka;
   const plusz = kif.plusz + (cselekves === 'mindent_bele' ? 1 : 0);
@@ -766,7 +812,7 @@ export function TamadasAblak({ cs, nezetek, lapok, kampany, forrasok, vegrehajt,
 
   const alkalmaz = () => {
     const m = {
-      tipus: 'tamadas', r: tamado.id, cel: cel.id, cselekves, tamadas: { nev: t.nev_hu, atuto: !!t.atuto },
+      tipus: 'tamadas', r: tamado.id, cel: cel.id, cselekves, tamadas: { nev: t.nev_hu, atuto: !!t.atuto }, mp: erosAktiv ? LN.EROS_LOVES_MP : 0,
       osszeg: dobas.osszeg, talalat: dobas.talalat, sebzes: dobas.talalat ? nyers(seb1) : 0, pancel: celA.pancelertek,
       fel_pancel: !!mh.fel_pancel, kegyelem,
       masodik: dobas.talalat && mh.kettos && cel2 && talalat2 ? { cel: cel2.id, sebzes: nyers(seb2), talalat: true, pancel: celAdat(cel2, nezetek).pancelertek } : null,
@@ -814,8 +860,10 @@ export function TamadasAblak({ cs, nezetek, lapok, kampany, forrasok, vegrehajt,
         </div>` : null}
       </div>` : null}
       ${t.megjegyzes ? html`<p className="sugo kicsi">${t.megjegyzes}</p>` : null}
+      ${t.varazsloves ? html`<p className="sugo kicsi">Varázslövés: 3 Mutatványponttal a találat után varázslatot vethetsz (legfeljebb 3 Mágiapont). A varázslatot utána a Varázslat gombbal rögzítsd.</p>` : null}
       <div className="sorban">
         ${t.tavolsagi ? html`<${Jelolo} checked=${hosszu} onChange=${(b) => { setHosszu(b); uj(); }}>Hosszú táv (−2)<//>` : null}
+        ${erosElerheto ? html`<${Jelolo} checked=${eros} onChange=${(b) => { setEros(b); uj(); }}>Erős lövés (${LN.EROS_LOVES_MP} MP, +1d6 sebzés)<//>` : null}
         <${K.TextField} label="Módosító" hint="A DM adja (±1–3)" inputMode="numeric" value=${kezi}
           onChange=${(e) => { setKezi(e.target.value.replace(/[^0-9−-]/g, '').replace('−', '-').slice(0, 3)); uj(); }}/>
       </div>
@@ -881,7 +929,7 @@ export function GyogyitasAblak({ cs, nezetek, vegrehajt, dobasNaplo, gyogyitoId,
   const gy = C.resztvevo(cs, gyogyitoId);
   const nz = nezetek[gyogyitoId];
   const serult = (r) => (r.egeszseg === null || r.egeszseg === undefined ? r.egeszseg_szoveg !== 'ép' : r.egeszseg < r.egeszseg_max);
-  const celok = cs.resztvevok.filter((r) => !r.rejtett && r.allapot !== 'halott' && r.id !== gyogyitoId && serult(r))
+  const celok = cs.resztvevok.filter((r) => !r.rejtett && r.allapot !== 'halott' && r.allapot !== 'inaktiv' && r.id !== gyogyitoId && serult(r))
     .sort((a, b) => (a.oldal === (gy && gy.oldal) ? 0 : 1) - (b.oldal === (gy && gy.oldal) ? 0 : 1));
   const [celId, setCelId] = useState(celok[0] ? celok[0].id : '');
   const [dobas, setDobas] = useState(null);
@@ -967,7 +1015,7 @@ export function VarazslatAblak({ cs, nezetek, lapok, kampany, forrasok, vegrehaj
   const ossz = P.probaOsszeallit(nz, { tul: 'tul_intelligence', fokusz: sor.fokusz || undefined, modositok: varMod });
   const akarat = (nz.tulajdonsagok.tul_willpower || {}).ertek || 0;
   const varazsero = sor.varazsero + vh.varazsero;
-  const celpontok = O.celpontSorrend(cs, cs.resztvevok.filter((x) => !x.rejtett && x.allapot !== 'halott'), r.oldal, r.id);
+  const celpontok = O.celpontSorrend(cs, cs.resztvevok.filter((x) => !x.rejtett && x.allapot !== 'halott' && x.allapot !== 'inaktiv'), r.oldal, r.id);
   // javasolt célpont: támadó varázslatnál az első ellenség, gyógyításnál senki (a felhasználó választ)
   const javasolt = (v.sebzes || v.proba) && celpontok[0] && celpontok[0].viszony === 'ellenseges' ? [celpontok[0].id] : [];
   const celLista = celok === null ? javasolt : celok;

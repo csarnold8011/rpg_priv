@@ -964,7 +964,7 @@ const _m_csata = (function () {
 // Egy résztvevő:
 //   { id, resztvevo_id, forras: { tipus: karakter | njk | szorny, id }, nev, oldal, csoport, fontos, rejtett, meglepett,
 //     kezdemenyezes: null | { osszeg, sarkany, tul, kockak, kezi }, egeszseg, egeszseg_max, szivossag,
-//     allapot: 'aktiv' | 'haldoklik' | 'kiesett' | 'halott', haldoklas_kor,
+//     allapot: 'aktiv' | 'haldoklik' | 'kiesett' | 'halott' | 'inaktiv' (félreállítva: nem cselekszik, nem célpont), haldoklas_kor,
 //     feltetelek: [{ id, kulcs, nev, lejar_kor, lejar?, forras?, elkezdve? }], hatasok: [{ id, nev, cel, ertek, lejar, kor, fogy?, elkezdve? }],
 // A `lejar: 'sajat_kor_vege'` feltétel vagy hatás a gazdája következő körének végén jár le (Megfélemlítve, Gúnyolva,
 // Éberség); a `fogy` hatás (cel: 'proba') a következő próbánál elfogy.
@@ -993,7 +993,7 @@ const ujId = (elotag) => { szamlalo = (szamlalo + 1) % 1000; return `${elotag}_$
 const ujKulcs = () => ujId('l');
 
 // Állapotok neve a felületen.
-const ALLAPOT_NEV = { aktiv: 'harcol', haldoklik: 'haldoklik', kiesett: 'kiesett', halott: 'meghalt' };
+const ALLAPOT_NEV = { aktiv: 'harcol', haldoklik: 'haldoklik', kiesett: 'kiesett', halott: 'meghalt', inaktiv: 'félreállítva' };
 
 // Feltételek alaplistája (AK 36., 101., mutatványok). Az időtartamot a DM adja körökben (üres: amíg le nem veszik).
 const FELTETELEK = [
@@ -1484,6 +1484,48 @@ function allapotBeallitas(cs, id, allapot) {
   return cs;
 }
 
+// DM sebzésosztás (8.1): ugyanannyi sebzés egy vagy több résztvevőnek (például területi hatás).
+// mod: 'pancellal' (a Páncélérték levonódik) | 'atuto' (a Páncélérték nem számít). pancelFn(r): a résztvevő Páncélértéke
+// (a felület nézetből adja; ennek híján a csata állapotában tárolt érték). A terv nem módosít semmit.
+function sebzesOsztasTerv(cs, ids, mennyi, mod, pancelFn) {
+  const n = Math.round(szam(mennyi));
+  if (!(n > 0)) return [];
+  return (ids || []).map((id) => resztvevo(cs, id)).filter(Boolean).map((r) => {
+    const pe = mod === 'atuto' ? 0 : Math.max(0, szam(pancelFn ? pancelFn(r) : (r.ertekek || {}).pancelertek));
+    return { id: r.id, nev: r.nev, nyers: n, pancel: Math.min(pe, n), vegso: Math.max(0, n - pe) };
+  });
+}
+function sebzesOsztas(cs, terv) {
+  (terv || []).forEach((t) => { if (t.vegso > 0) sebzesAlkalmazas(cs, t.id, t.vegso); });
+  return cs;
+}
+function sebzesOsztasSzoveg(terv, mod) {
+  if (!terv.length) return '';
+  const reszek = terv.map((t) => `${t.nev} −${t.vegso}${t.pancel ? ` (Páncélérték ${t.pancel} levonva)` : ''}`);
+  return `${terv[0].nyers} sebzés${mod === 'atuto' ? ', átütő' : ''}: ${reszek.join(', ')} (DM)`;
+}
+
+// Félreállítás (8.1): a résztvevő a csatában marad (a kezdeményezése és az Egészsége megmarad), de nem cselekszik,
+// és nem célpont. A visszahozás az előző állapotot állítja vissza. Mindkettő visszavonható lépésként használható.
+function felreAllitas(cs, id) {
+  const r = resztvevo(cs, id);
+  if (!r || r.allapot === 'inaktiv') return cs;
+  r.elozo_allapot = r.allapot;
+  r.allapot = 'inaktiv';
+  r.haldoklas_kor = null;
+  naplozas(cs, `${r.nev} félreállítva.`);
+  return cs;
+}
+function visszaHozas(cs, id) {
+  const r = resztvevo(cs, id);
+  if (!r || r.allapot !== 'inaktiv') return cs;
+  r.allapot = r.elozo_allapot && ALLAPOT_NEV[r.elozo_allapot] && r.elozo_allapot !== 'inaktiv' ? r.elozo_allapot : 'aktiv';
+  delete r.elozo_allapot;
+  if (r.allapot === 'haldoklik') r.haldoklas_kor = (cs.kor || 0) + 2 + Math.max(0, r.szivossag);
+  naplozas(cs, `${r.nev} visszatér a csatába.`);
+  return cs;
+}
+
 function fontosBeallitas(cs, id, fontos) {
   const r = resztvevo(cs, id);
   if (r) r.fontos = !!fontos;
@@ -1697,7 +1739,7 @@ function kovetkezoNev(cs) {
   return r ? (proba.kor > cs.kor ? `${r.nev} (új kör)` : r.nev) : '';
 }
 
-return { MAX_NAPLO, MAX_VISSZAVONAS, KEZDEMENYEZES_FOKUSZ, GYOGYITAS_FOKUSZ, GYOGYITAS_CELERTEK, ujKulcs, ALLAPOT_NEV, FELTETELEK, CSELEKVESEK, cselekvesAdat, mutatvanyHatasok, sebzesKifejezes, sebzesNyers, sebzesSzamol, csataOsszecsapasbol, resztvevo, lepes, visszavonhato, utolsoLepes, visszavon, kezdemenyezesHianyzik, kezdemenyezesBeallitas, sorrendSzamol, athelyezes, csataKezdes, kovetkezo, sorrendElere, cselekvesEngedett, cselekvesRogzites, cselekvesFeloldas, cselekvesSzoveg, hatasHozzaadas, probaBonuszok, probaBonuszFogyasztas, vanFeltetel, hatasOsszeg, vedekezes, tamadasModositok, tamadasUtan, egeszsegBeallitas, sebzesAlkalmazas, gyogyitas, allapotBeallitas, fontosBeallitas, feltetelHozzaadas, feltetelTorles, belepes, resztvevoHozzaadas, resztvevoTorles, oldalValtas, karakterekFrissitese, ertekekBeallitas, fegyverKeziBeallitas, tamadasCsatara, magiapontBeallitas, karakterValtozasok, csataOsszegzes, kovetkezoNev };
+return { MAX_NAPLO, MAX_VISSZAVONAS, KEZDEMENYEZES_FOKUSZ, GYOGYITAS_FOKUSZ, GYOGYITAS_CELERTEK, ujKulcs, ALLAPOT_NEV, FELTETELEK, CSELEKVESEK, cselekvesAdat, mutatvanyHatasok, sebzesKifejezes, sebzesNyers, sebzesSzamol, csataOsszecsapasbol, resztvevo, lepes, visszavonhato, utolsoLepes, visszavon, kezdemenyezesHianyzik, kezdemenyezesBeallitas, sorrendSzamol, athelyezes, csataKezdes, kovetkezo, sorrendElere, cselekvesEngedett, cselekvesRogzites, cselekvesFeloldas, cselekvesSzoveg, hatasHozzaadas, probaBonuszok, probaBonuszFogyasztas, vanFeltetel, hatasOsszeg, vedekezes, tamadasModositok, tamadasUtan, egeszsegBeallitas, sebzesAlkalmazas, gyogyitas, allapotBeallitas, sebzesOsztasTerv, sebzesOsztas, sebzesOsztasSzoveg, felreAllitas, visszaHozas, fontosBeallitas, feltetelHozzaadas, feltetelTorles, belepes, resztvevoHozzaadas, resztvevoTorles, oldalValtas, karakterekFrissitese, ertekekBeallitas, fegyverKeziBeallitas, tamadasCsatara, magiapontBeallitas, karakterValtozasok, csataOsszegzes, kovetkezoNev };
 })();
 
 // ----- web/js/jatek/csatamuvelet.js -----
@@ -1714,7 +1756,7 @@ const _m_csatamuvelet = (function () {
 //   kezdemenyezes  { osszeg, sarkany, tul, kockak, kezi }
 //   cselekves      { kulcs } vagy { szabad: { nev, fajta } }
 //   kovetkezo      {}
-//   tamadas        { cel, cselekves, tamadas: { nev, atuto }, osszeg, talalat, sebzes, pancel?, fel_pancel, kegyelem,
+//   tamadas        { cel, cselekves, tamadas: { nev, atuto }, mp?, osszeg, talalat, sebzes, pancel?, fel_pancel, kegyelem,
 //                    masodik: { cel, sebzes } | null, hatasok: { fekszik, vedoallas, atvetel, villam }, mutatvanyok: [név], mutatvany_mp }
 //   gyogyitas      { cel, mennyi }
 //   varazslat      { varazslat: { id, nev }, fajta, mp, siker, osszeg, celok: [id], proba: { tul, fokuszok, celertek, nev } | null,
@@ -1956,9 +1998,10 @@ function muveletLeiras(cs, m) {
     case 'tamadas': {
       const e = tamadasEredmeny(cs, m);
       const mut = mutatvanySor(m);
+      const mp = szam(m.mp) > 0 ? ` · ${szam(m.mp)} MP elköltve` : '';
       return e.talalat
-        ? `${ki} → ${nevE(cs, m.cel)}: ${e.v1} sebzés${e.v2 ? `, ${nevE(cs, m.masodik.cel)}: ${e.v2}` : ''}${mut}`
-        : `${ki} → ${nevE(cs, m.cel)}: nem talált`;
+        ? `${ki} → ${nevE(cs, m.cel)}: ${e.v1} sebzés${e.v2 ? `, ${nevE(cs, m.masodik.cel)}: ${e.v2}` : ''}${mp}${mut}`
+        : `${ki} → ${nevE(cs, m.cel)}: nem talált${mp}`;
     }
     case 'gyogyitas': return szam(m.mennyi) > 0 ? `${ki} gyógyítja: ${nevE(cs, m.cel)} +${szam(m.mennyi)}` : `${ki} gyógyítása nem sikerült (${nevE(cs, m.cel)})`;
     case 'varazslat': {
@@ -2009,6 +2052,8 @@ function muveletAlkalmazas(x, m) {
       const a = C.cselekvesAdat(m.cselekves) || C.cselekvesAdat('tamadas');
       C.cselekvesRogzites(x, m.r, a.fajta, a.nev);
       C.tamadasUtan(x, m.r);
+      // Mágiapontba kerülő támadás (Erős lövés): a támadás előtt fizetik, találattól függetlenül.
+      if (szam(m.mp) > 0 && r && r.magiapont !== null && r.magiapont !== undefined) C.magiapontBeallitas(x, m.r, r.magiapont - szam(m.mp));
       if (m.cselekves === 'mindent_bele') C.hatasHozzaadas(x, m.r, { nev: 'Mindent bele', cel: 'vedekezes', ertek: -1, lejar: 'sajat' });
       if (!e.talalat) return x;
       const cel = C.resztvevo(x, m.cel);
@@ -2145,6 +2190,8 @@ function muveletEllenorzes(cs, m, { iranyitott = [], dm = false, szerzo = '' } =
   if (m.tipus === 'tamadas') {
     if (!cel(m.cel)) return 'Nincs ilyen célpont.';
     if (m.masodik && !cel(m.masodik.cel)) return 'Nincs ilyen második célpont.';
+    if (szam(m.mp) < 0) return 'Hibás Mágiapont.';
+    if (szam(m.mp) > 0 && (r.magiapont === null || r.magiapont === undefined || szam(m.mp) > r.magiapont)) return 'Nincs elég Mágiapont.';
   }
   if (m.tipus === 'gyogyitas') {
     const c = C.resztvevo(cs, m.cel);

@@ -223,6 +223,52 @@ export function Sugo({ cim, children }) {
   </span>`;
 }
 
+// Gombsúgó (8.1): rövid leírás arról, mire jó a gomb. Egérrel a kurzor ráhúzására azonnal megjelenik, érintőképernyőn
+// hosszú nyomásra (a nyomás ilyenkor nem kattint). Letiltott gombon is működik, mert a burkoló fogja az eseményeket.
+export function Tipp({ szoveg, cim, children }) {
+  const [hely, setHely] = useState(null);
+  const ref = useRef(null);
+  const idozito = useRef(null);
+  const hosszu = useRef(false);
+  const nyitva = !!hely;
+  const zar = () => { clearTimeout(idozito.current); setHely(null); };
+  const nyit = (erintes) => {
+    if (!ref.current || !szoveg) return;
+    const r = ref.current.getBoundingClientRect();
+    const szeles = Math.min(320, window.innerWidth - 32);
+    const left = Math.max(16, Math.min(r.left, window.innerWidth - 16 - szeles));
+    // Alul nincs hely: a gomb fölé kerül.
+    const alulHely = window.innerHeight - r.bottom;
+    setHely(alulHely < 140 && r.top > alulHely ? { bottom: window.innerHeight - r.top + 6, left, width: szeles, erintes } : { top: r.bottom + 6, left, width: szeles, erintes });
+  };
+  useEffect(() => {
+    if (!nyitva) return undefined;
+    const bezar = () => setHely(null);
+    const esc = (e) => { if (e.key === 'Escape') bezar(); };
+    // Érintésnél a leírás néhány másodpercig marad, vagy a következő érintésig.
+    const lejar = hely.erintes ? setTimeout(bezar, 4500) : null;
+    document.addEventListener('pointerdown', bezar);
+    document.addEventListener('keydown', esc);
+    window.addEventListener('scroll', bezar, true);
+    return () => { clearTimeout(lejar); document.removeEventListener('pointerdown', bezar); document.removeEventListener('keydown', esc); window.removeEventListener('scroll', bezar, true); };
+  }, [nyitva]);
+  useEffect(() => () => clearTimeout(idozito.current), []);
+  if (!szoveg) return children;
+  const erintesVege = () => clearTimeout(idozito.current);
+  return html`<span className="tipp" ref=${ref}
+    onMouseEnter=${() => { if (egerrel()) { clearTimeout(idozito.current); idozito.current = setTimeout(() => nyit(false), 120); } }}
+    onMouseLeave=${() => { if (egerrel()) zar(); }}
+    onPointerDown=${(e) => { if (e.pointerType === 'mouse') zar(); }}
+    onTouchStart=${() => { hosszu.current = false; clearTimeout(idozito.current); idozito.current = setTimeout(() => { hosszu.current = true; nyit(true); }, 450); }}
+    onTouchEnd=${erintesVege} onTouchMove=${erintesVege} onTouchCancel=${erintesVege}
+    onClickCapture=${(e) => { if (hosszu.current) { hosszu.current = false; e.preventDefault(); e.stopPropagation(); } }}
+    onContextMenu=${(e) => { if (hosszu.current) e.preventDefault(); }}>
+    ${children}
+    ${nyitva ? html`<span className="tipp__doboz" role="tooltip" style=${{ top: hely.top, bottom: hely.bottom, left: hely.left, maxWidth: hely.width + 'px' }}>
+      ${cim ? html`<strong className="sugo__cim">${cim}</strong>` : null}${szoveg}</span>` : null}
+  </span>`;
+}
+
 export function Jelolo({ checked, onChange, children }) {
   return html`<label className="jelolo">
     <input type="checkbox" checked=${checked} onChange=${(e) => onChange(e.target.checked)}/>

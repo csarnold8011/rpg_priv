@@ -9,6 +9,9 @@ import { TULAJDONSAGOK } from '../karakter/tablak.js';
 import { alapId } from '../karakter/jutalmak.js';
 import { listaKezivel, BEEPITETT_IDK } from '../karakter/fegyver.js';
 
+export const ARKANLOVES = 'arkanloves';
+export const EROS_LOVES_MP = 2;
+
 const szam = (x, alap = 0) => (x === '' || x === null || x === undefined || !Number.isFinite(Number(x)) ? alap : Number(x));
 const reszletekBol = (e) => {
   const r = e && e.reszletek;
@@ -184,6 +187,23 @@ export function karakterNezet(adat, lapok, opciok = {}) {
     fegyver: w.termeszetes ? null : alapId(w.id), fegyvercsoport: w.csoport || null, termeszetes: !!w.termeszetes, beepitett: !!w.beepitett,
     kezi: !!w.kezi, eredeti: w.eredeti || null
   }));
+  // Arkánlövés (mágus, 1. szint): Pontosság (Arkánlövés), 1d6 + Akaraterő, 16 yard (Nagy lövés, 8. szint: 24 yard).
+  // Nem kerül Mágiapontba. Erős lövés (10. szint): 2 MP-ért +1d6 (a támadás ablakában kapcsoló). Varázslövés (6. szint):
+  // 3 Mutatványponttal a találat után varázslat (a támadás ablaka emlékeztet rá).
+  const kep = (en) => (lap.kepessegek || []).some((k) => k.nev_en === en);
+  if (kep('Arcane Blast')) {
+    const fokId = lap.fokuszok && lap.fokuszok.fok_accuracy_arcane_blast ? 'fok_accuracy_arcane_blast' : null;
+    const pontossag = lap.tulajdonsagok.tul_accuracy ? lap.tulajdonsagok.tul_accuracy.ertek : 0;
+    const akarat = lap.tulajdonsagok.tul_willpower ? lap.tulajdonsagok.tul_willpower.ertek : 0;
+    tamadasok.unshift({
+      kulcs: ARKANLOVES, nev_hu: 'Arkánlövés', nev_en: 'Arcane Blast', tulajdonsag: 'tul_accuracy', fokusz: fokId,
+      tamadas: pontossag + (fokId ? lap.fokuszok[fokId].bonusz : 0), sebzes: sebzesSzoveg('1d6', akarat),
+      hatotav: kep('Big Blast') ? '24 yard' : '16 yard', tavolsagi: true, ketkezes: false, atuto: false,
+      megjegyzes: 'Mágikus távolsági támadás, nem kerül Mágiapontba. Az arkán eszköznek a kezedben kell lennie.',
+      fegyver: null, fegyvercsoport: null, termeszetes: false, beepitett: false, kezi: false, eredeti: null,
+      arkan: true, eros_loves: kep('Power Blast'), varazsloves: kep('Spell Blast')
+    });
+  }
   return {
     tipus: 'karakter',
     lap,
