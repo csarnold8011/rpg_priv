@@ -614,7 +614,7 @@ function JelenetAnyagai({ elemek, ix, allapot }) {
   const [kioszt, setKioszt] = useState(null);
   const [kivetit, setKivetit] = useState(null);
   const [fut, setFut] = useState(false);
-  const sorok = elemek.flatMap((el) => AN.anyagokNorm(E.megjelenitett(el, ix).anyagok).map((a) => ({ el, a })));
+  const sorok = elemek.flatMap((el) => { const m = E.megjelenitett(el, ix); return AN.kepAnyagok(m.kepek).concat(AN.anyagokNorm(m.anyagok)).map((a) => ({ el, a })); });
   if (!sorok.length) return null;
   const peldanyai = (el, a) => (allapot.megosztasok || []).filter((m) => m.tipus === 'anyag' && m.adat && m.adat.forras
     && m.adat.forras.id === el.id && m.adat.forras.anyag === a.id);

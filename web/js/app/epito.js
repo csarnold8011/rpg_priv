@@ -173,6 +173,12 @@ export function OroklesJel({ info, elem, onVissza }) {
 }
 
 // Egy örökölhető szöveges mező (a címke mellett a forrás jele).
+// A tervezési jelzések (a könyv tanácsai) kapcsolója (9.4): ki, csak „kész” jelölésnél (alap), mindig. Eszközönként tárolódik.
+export const FIGY_MODOK = { kesz: 'Csak „kész” jelölésnél', mindig: 'Mindig', ki: 'Ki' };
+export const FigyKontextus = createContext({ mod: 'mindig', allapot: 'kesz' });
+export const figyLathato = (k) => !!k && (k.mod === 'mindig' || (k.mod === 'kesz' && k.allapot === 'kesz'));
+export const useFigy = () => figyLathato(useContext(FigyKontextus));
+
 // Az elemszerkesztőn belül a prep és a cél, hogy a szövegmezők névkiegészítése (9.2) elérje őket.
 export const PrepKontextus = createContext(null);
 
@@ -403,6 +409,7 @@ function ElemSzerkesztoBelso({ id, prep, cel, Oldalfej, vissza, sajatMezok }) {
   const [ujGyerek, setUjGyerek] = useState(false);
   const [dobas, setDobas] = useState(false);
   const [lepes, setLepes] = useState('alap');
+  const [figyMod, setFigyMod] = useState(() => { const v = tarOlvas('fage.epito.figy', 'kesz'); return FIGY_MODOK[v] ? v : 'kesz'; }); // tervezési jelzések, eszközönként
   const [mod, setMod] = useState(() => tarOlvas('fage.epito.mod', 'gyors')); // gyors vázlat vagy részletes, eszközönként
   const mentes = useAutoMentes(vazlat, (v) => prep.elemMent({ ...prep.elem(v.id), ...v, verzio: undefined }));
   // a betöltött vagy máshol mentett változat: ha nincs mentetlen módosítás, a vázlat követi
@@ -466,6 +473,7 @@ function ElemSzerkesztoBelso({ id, prep, cel, Oldalfej, vissza, sajatMezok }) {
   <//>` : null;
 
   const lepesDef = SAJAT_LEPESEK[e.tipus] || null;
+  const figyErtek = { mod: figyMod, allapot: adat.allapot || 'vazlat' };
   const gyorsDef = lepesDef ? GYORS_NEZET[e.tipus] || null : null;
   const gyorsAktiv = !!gyorsDef && mod === 'gyors';
   const modValt = (m) => { setMod(m); tarIr('fage.epito.mod', m); };
@@ -540,7 +548,7 @@ function ElemSzerkesztoBelso({ id, prep, cel, Oldalfej, vissza, sajatMezok }) {
       </div>
     </div>`;
 
-  return html`<div>
+  return html`<${FigyKontextus.Provider} value=${figyErtek}><div>
     ${fej}
     <div className="cimkek elem__cimkek">
       <${K.Badge}>${tipus.nev}<//><${SzintJel} elem=${e}/>
@@ -552,9 +560,15 @@ function ElemSzerkesztoBelso({ id, prep, cel, Oldalfej, vissza, sajatMezok }) {
       ${sz === 'sablon' ? 'Ez sablon: a módosítás minden rá épülő elemre hat.' : 'Ez világelem: a módosítás a világ minden kampányára hat.'}
       Ha csak itt térne el, készíts ${cel.szint === 'kampany' ? 'kampányváltozatot' : 'világváltozatot'} (csak az eltéréseket tárolja).
       <span className="gombsor gombsor--szoros"><${K.Button} size="sm" onClick=${() => valtozat(cel.szint)}>${cel.szint === 'kampany' ? 'Kampányváltozat' : 'Világváltozat'}<//></span><//></div>` : null}
-    ${gyorsDef ? html`<div className="sorban sorban--kozep" role="group" aria-label="Szerkesztési mód">
-      <${K.Button} size="sm" variant=${gyorsAktiv ? 'primary' : 'secondary'} aria-pressed=${gyorsAktiv} onClick=${() => modValt('gyors')}>Gyors vázlat<//>
-      <${K.Button} size="sm" variant=${gyorsAktiv ? 'secondary' : 'primary'} aria-pressed=${!gyorsAktiv} onClick=${() => modValt('reszletes')}>Részletes<//>
+    ${lepesDef ? html`<div className="sorban sorban--kozep">
+      ${gyorsDef ? html`<div className="sorban sorban--kozep" role="group" aria-label="Szerkesztési mód">
+        <${K.Button} size="sm" variant=${gyorsAktiv ? 'primary' : 'secondary'} aria-pressed=${gyorsAktiv} onClick=${() => modValt('gyors')}>Gyors vázlat<//>
+        <${K.Button} size="sm" variant=${gyorsAktiv ? 'secondary' : 'primary'} aria-pressed=${!gyorsAktiv} onClick=${() => modValt('reszletes')}>Részletes<//>
+      </div>` : null}
+      <${Valaszto} label="Tervezési jelzések" value=${figyMod} ures=${null}
+        onChange=${(v) => { setFigyMod(v); tarIr('fage.epito.figy', v); }}
+        hint="A könyv tanácsai (például hiányzó „miért”, egyhangú jelenetek). Alapból csak „kész” jelölésű elemnél látszanak."
+        opciok=${Object.entries(FIGY_MODOK).map(([value, label]) => ({ value, label }))}/>
     </div>` : null}
     ${gyorsAktiv ? gyorsDef({ elem: e, ix, valt, prep, cel }) : lepesDef ? html`<div className="keret">
       <nav className="keret__lepesek" aria-label=${'A ' + tipus.nev.toLowerCase() + ' lépései'}>
@@ -585,7 +599,7 @@ function ElemSzerkesztoBelso({ id, prep, cel, Oldalfej, vissza, sajatMezok }) {
     ${kerdes === 'torol' ? html`<${Megerosites} cim="Törlés" gomb="Végleges törlés" veszelyes=${true}
       szoveg="Az elem és a kapcsolatai véglegesen törlődnek. Gyerekes vagy alapként használt elem nem törölhető."
       onMegse=${() => setKerdes(null)} onIgen=${() => { setKerdes(null); muvelet('element.delete', { id: e.id }, 'Törölve.', 'A törlés').then((v) => { if (v) navigal(vissza ? vissza[0].slice(1) : '/dm'); }); }}/>` : null}
-  </div>`;
+  </div><//>`;
 }
 
 // ================= Világ =================

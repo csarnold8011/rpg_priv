@@ -12,7 +12,7 @@ import { magikusTetelek } from './epito_jutalom.js';
 import * as G from '../kampany/generator.js';
 import { penzSzoveg } from '../karakter/varazslo.js';
 import { VazlatGomb } from './epito_vazlat.js';
-import { SAJAT_LEPESEK, VILAG_PANELEK, ElemMezo, OroklesJel, UjElemParbeszed, elemUt, ujAzon, SzintJel } from './epito.js';
+import { SAJAT_LEPESEK, VILAG_PANELEK, ElemMezo, OroklesJel, UjElemParbeszed, elemUt, ujAzon, SzintJel, useFigy } from './epito.js';
 
 const PONT = { kesz: ['kaland__pont kaland__pont--kesz', '✓'], resz: ['kaland__pont kaland__pont--resz', '…'], ures: ['kaland__pont', ''] };
 const lapokBol = (szabalyok) => (szabalyok && szabalyok.adat && szabalyok.adat.lapok) || {};
@@ -56,7 +56,7 @@ function ListaMezo({ elem, ix, valt, mezo, norm, cim, ures, gomb, sorTartalom, u
   </div>`;
 }
 
-const Figyelmeztetesek = ({ lista, lepes }) => lista.filter((f) => f.lepes === lepes).map((f, i) => html`<${Uzenet} key=${i} tonus="warning">${f.szoveg}<//>`);
+const Figyelmeztetesek = ({ lista, lepes }) => (useFigy() ? lista.filter((f) => f.lepes === lepes).map((f, i) => html`<${Uzenet} key=${i} tonus="warning">${f.szoveg}<//>`) : null);
 
 // ================= Új helyszín a fajtájával =================
 

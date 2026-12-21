@@ -158,7 +158,7 @@ function VazlatParbeszed({ prep, cel, onBezar }) {
               ${parok.hianyzo.map((f) => html`<li key=${f.sor} className="halvany">${f.nev}: nincs hozzá feltöltött fájl, kimarad</li>`)}
               ${parok.felesleges.map((f) => html`<li key=${f.name} className="halvany">${f.name}: nincs rá hivatkozó fájl sor, nem kerül be</li>`)}
             </ul>
-            ${t.fajlok.some((f) => f.jelolok.kioszthato) ? html`<p className="halvany kicsi">A „kiosztható” jelölő a 9.4 lépéstől hat; addig a fájl a képek közé kerül.</p>` : null}
+            ${t.fajlok.some((f) => f.jelolok.kioszthato && /\.pdf$/i.test(f.nev)) ? html`<p className="halvany kicsi">A PDF nem osztható ki a játékosoknak, ezért a „kiosztható” jelölő csak a képeken hat.</p>` : null}
           </div>` : null}
         <//>` : html`<p className="halvany">Betöltés…</p>`}
       <//>`}

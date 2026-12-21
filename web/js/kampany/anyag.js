@@ -115,6 +115,15 @@ export function anyagNorm(a) {
   return o;
 }
 
+// A „kiosztható” jelölésű képek (adat.kepek[].kioszthato) kép-anyagként, a lista elején (9.4). A PDF nem osztható ki.
+// Az azonosító a képből képzett, így a kiosztás nyomon követhető az anyagoknál is.
+export function kepAnyagok(kepek) {
+  return (Array.isArray(kepek) ? kepek : []).filter((k) => k && k.kep && k.kioszthato === true && k.pdf !== true).map((k) => anyagNorm({
+    id: 'k_' + String(k.kep).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 60), fajta: 'kep', cim: k.cim || '',
+    kepek: [{ kep: k.kep, belyeg: k.belyeg || k.kep, cim: k.cim || '', szel: k.szel, mag: k.mag, terkep: k.terkep === true }]
+  }));
+}
+
 export function anyagokNorm(lista) {
   return (Array.isArray(lista) ? lista : []).map(anyagNorm);
 }

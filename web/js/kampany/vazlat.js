@@ -493,6 +493,7 @@ export function fajlParosit(fajlok, feltoltott) {
 export function kepBejegyzes(fajl, feltoltes, pdf, meret) {
   const cim = String(fajl.nev).replace(/\.[a-z0-9]+$/i, '').slice(0, 70) + (fajl.jelolok && fajl.jelolok.oldal ? ' (' + fajl.jelolok.oldal + '. oldal)' : '');
   return { kep: feltoltes.kep, belyeg: feltoltes.belyeg, cim, terkep: !pdf && !!(fajl.jelolok && fajl.jelolok.terkep), pdf: !!pdf,
+    ...(!pdf && fajl.jelolok && fajl.jelolok.kioszthato ? { kioszthato: true } : {}),
     szel: (meret && meret.szel) || 0, mag: (meret && meret.mag) || 0 };
 }
 

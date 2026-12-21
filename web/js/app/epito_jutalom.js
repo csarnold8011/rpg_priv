@@ -13,7 +13,7 @@ import * as J from '../kampany/jutalom.js';
 import * as KR from '../kampany/keret.js';
 import * as G from '../kampany/generator.js';
 import * as B from '../kampany/bolt.js';
-import { SAJAT_LEPESEK, OroklesJel, ElemMezo, UjElemParbeszed, elemUt, ujAzon, SzintJel } from './epito.js';
+import { SAJAT_LEPESEK, OroklesJel, ElemMezo, UjElemParbeszed, elemUt, ujAzon, SzintJel, useFigy } from './epito.js';
 
 const PONT = { kesz: ['kaland__pont kaland__pont--kesz', '✓'], resz: ['kaland__pont kaland__pont--resz', '…'], ures: ['kaland__pont', ''] };
 const lapokBol = (szabalyok) => (szabalyok && szabalyok.adat && szabalyok.adat.lapok) || {};
@@ -35,7 +35,7 @@ function LepesPanel({ lepes, allapot, children, actions }) {
 }
 
 const cimkeJellel = (elem, ix, mezo, valt, szoveg) => html`${szoveg} <${OroklesJel} info=${E.mezoErtek(elem, mezo, ix)} elem=${elem} onVissza=${() => valt(E.visszaallit(elem, mezo))}/>`;
-const Figyelmeztetesek = ({ lista: l, lepes }) => l.filter((f) => f.lepes === lepes).map((f, i) => html`<${Uzenet} key=${i} tonus="warning">${f.szoveg}<//>`);
+const Figyelmeztetesek = ({ lista: l, lepes }) => (useFigy() ? l.filter((f) => f.lepes === lepes).map((f, i) => html`<${Uzenet} key=${i} tonus="warning">${f.szoveg}<//>`) : null);
 
 // Listás mező: sorok mezőkkel, sorrend, törlés, hozzáadás. A teljes lista egyben öröklődik.
 function ListaMezo({ elem, ix, valt, mezo, norm, cim, ures, gomb, sorTartalom, uresSzoveg, extraGomb }) {

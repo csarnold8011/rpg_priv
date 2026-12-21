@@ -169,5 +169,15 @@ ellenoriz(jv.lista.length === 2 && jv.lista[0].nev === 'Tiszti ház', 'helyszín
 ellenoriz(V.javaslatok('!', 'her', { njkk: [{ id: 'n1', nev: 'Herwyrt' }, { id: 'n2', nev: 'Mira' }] }).lista.length === 1, 'NJK javaslatok név szerint szűrve');
 ellenoriz(V.javaslatok('!', 'herwyrt', { njkk: [{ id: 'n1', nev: 'Herwyrt' }] }).pontos === true, 'pontos egyezésnél nem kínálunk újat');
 
+// 9.4: kiosztható jelölő
+import * as AN from '../../web/js/kampany/anyag.js';
+import * as JL from '../../web/js/kampany/jelenet.js';
+const kk = V.kepBejegyzes({ nev: 'level.png', jelolok: { kioszthato: true, terkep: false, oldal: '' } }, { kep: 'k1', belyeg: 'b1' }, false, { szel: 10, mag: 5 });
+ellenoriz(kk.kioszthato === true, 'a kiosztható jelölő a képen érvényes', kk);
+ellenoriz(!('kioszthato' in V.kepBejegyzes({ nev: 'x.pdf', jelolok: { kioszthato: true, terkep: false, oldal: '' } }, { kep: 'a', belyeg: 'b' }, true)), 'PDF-en a jelölő nem hat');
+ellenoriz(JL.kepekNorm([kk, { kep: 'p', pdf: true, kioszthato: true }]).map((k) => !!k.kioszthato).join() === 'true,false', 'a kepekNorm megtartja a jelölőt, PDF-nél eldobja');
+const ka = AN.kepAnyagok([kk, { kep: 'k2', belyeg: 'b2', cim: 'Másik' }]);
+ellenoriz(ka.length === 1 && ka[0].fajta === 'kep' && ka[0].id === 'k_k1' && ka[0].kepek[0].kep === 'k1' && AN.anyagHibak(ka[0]).length === 0, 'a kiosztható kép kép-anyagként, hibák nélkül', ka);
+
 console.log(hibak ? `\n${hibak} HIBA (${db} ellenőrzésből)` : `\nMind a ${db} ellenőrzés sikeres.`);
 process.exit(hibak ? 1 : 0);

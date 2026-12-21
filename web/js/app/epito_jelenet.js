@@ -12,7 +12,7 @@ import * as KL from '../kampany/kaland.js';
 import * as JL from '../kampany/jelenet.js';
 import * as O from '../jatek/osszecsapas.js';
 import { megjelenitettNev } from '../szabalyok.js';
-import { SAJAT_LEPESEK, ElemMezo, OroklesJel, elemUt, ujAzon } from './epito.js';
+import { SAJAT_LEPESEK, ElemMezo, OroklesJel, elemUt, ujAzon, useFigy } from './epito.js';
 import { HelyszinKotes } from './epito_helyszin.js';
 import { JutalomKotes } from './epito_jutalom.js';
 
@@ -36,8 +36,8 @@ function MezoCimke({ elem, ix, mezo, valt, children }) {
 const kisGomb = (felirat, cim, onClick, disabled) => html`<button type="button" className="kisgomb" aria-label=${cim} title=${cim}
   disabled=${disabled} onClick=${onClick}>${felirat}</button>`;
 
-const Figyelmeztetesek = ({ adat, lepes }) => JL.figyelmeztetesek(adat).filter((f) => f.lepes === lepes)
-  .map((f, i) => html`<${Uzenet} key=${i} tonus="warning">${f.szoveg}<//>`);
+const Figyelmeztetesek = ({ adat, lepes }) => (useFigy() ? JL.figyelmeztetesek(adat).filter((f) => f.lepes === lepes)
+  .map((f, i) => html`<${Uzenet} key=${i} tonus="warning">${f.szoveg}<//>`) : null);
 
 // Egy listás mező szerkesztése: sorok mezőkkel, hozzáadás és törlés. ures: az új sor; sorTartalom(sor, allit).
 function ListaMezo({ elem, ix, valt, mezo, norm, cim, ures, gomb, sorTartalom, uresSzoveg }) {

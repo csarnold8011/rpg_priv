@@ -177,7 +177,8 @@ export function KepekPanel({ elem, ix, valt, prep, terkep = false, cim }) {
       <div className="elemkep__adat">
         <input className="ka-field__input" value=${k.cim} aria-label=${k.pdf ? 'A dokumentum felirata' : 'A kép felirata'} placeholder="felirat" onChange=${(e) => modosit(i, { cim: e.target.value })}/>
         <div className="sorban sorban--kozep">
-          ${k.pdf ? html`<span className="halvany kicsi">PDF</span>` : html`<${Jelolo} checked=${k.terkep} onChange=${(x) => modosit(i, { terkep: x })}>térkép<//>`}
+          ${k.pdf ? html`<span className="halvany kicsi">PDF</span>` : html`<${Jelolo} checked=${k.terkep} onChange=${(x) => modosit(i, { terkep: x })}>térkép<//>
+            <${Jelolo} checked=${k.kioszthato === true} onChange=${(x) => modosit(i, { kioszthato: x })}>kiosztható<//>`}
           <button type="button" className="szoveggomb" onClick=${() => torol(i)}>Törlés</button>
         </div>
       </div>

@@ -8,7 +8,7 @@ import * as E from '../kampany/elem.js';
 import * as F from '../kampany/fa.js';
 import * as KL from '../kampany/kaland.js';
 import * as KR from '../kampany/keret.js';
-import { SAJAT_MEZOK, SAJAT_LEPESEK, ElemMezo, OroklesJel, UjElemParbeszed, elemUt, ujAzon, SzintJel } from './epito.js';
+import { SAJAT_MEZOK, SAJAT_LEPESEK, ElemMezo, OroklesJel, UjElemParbeszed, elemUt, ujAzon, SzintJel, useFigy } from './epito.js';
 import * as JL from '../kampany/jelenet.js';
 import { JelenetArany } from './epito_jelenet.js';
 import { HelyszinKotes } from './epito_helyszin.js';
@@ -57,7 +57,8 @@ function UtemSzerkeszto({ elem, ix, valt, prep, kaland }) {
   const elemek = elemekMost(prep, elem);
   const jelenetek = kaland ? KL.kalandJelenetei(kaland, elemek, ix) : [];
   const csoportok = KL.utemCsoportok(utemek);
-  const fig = KL.utemFigyelmeztetesek(utemek);
+  const figLathato = useFigy();
+  const fig = figLathato ? KL.utemFigyelmeztetesek(utemek) : [];
   const jelenetEbbol = (i) => {
     const u = utemek[i];
     const id = ujAzon('el');
@@ -115,7 +116,8 @@ function UtemAttekintes({ elem, ix, valt, prep, cel, teljesLista }) {
   const hossz = KL.hosszNorm(E.mezoErtek(elem, 'hossz', ix).ertek);
   const allitHossz = (x) => valt(E.mezoBeallit(elem, 'hossz', { ...hossz, ...x }, ix));
   const beo = KL.alkalomBeosztas(sor, hossz);
-  const fig = KL.utemFigyelmeztetesek(sor).filter(() => teljesLista || sor.some((x) => x.gazda.id !== elem.id));
+  const figLathato = useFigy();
+  const fig = figLathato ? KL.utemFigyelmeztetesek(sor).filter(() => teljesLista || sor.some((x) => x.gazda.id !== elem.id)) : [];
   const reszUtem = sor.some((x) => x.gazda.id !== elem.id);
   const szamMezo = (label, m, hint) => html`<${K.TextField} label=${label} type="number" min="0" value=${hossz[m] || ''} hint=${hint}
     onChange=${(e) => allitHossz({ [m]: e.target.value === '' ? 0 : Number(e.target.value) })}/>`;
@@ -143,7 +145,7 @@ function UtemAttekintes({ elem, ix, valt, prep, cel, teljesLista }) {
       <ul className="sorlista">${beo.alkalmak.map((a) => html`<li key=${a.szam} className="sorlista__sor sorlista__sor--fuggoleges">
         <span><strong>${a.szam}. alkalom:</strong> ${a.utemek.map((i) => (sor[i].utem.szoveg || '(üres)') + (sor[i].utem.nagy_csata ? ' (nagy csata)' : '')).join(' → ')}</span></li>`)}</ul>
     </div>` : sor.length ? html`<p className="halvany kicsi">Add meg, hány jelenet fér egy alkalomba, és az ütemsor alkalmakra bomlik (egy ütem nagyjából egy jelenet).</p>` : null}
-    ${beo.figyelmeztetesek.concat(fig).map((f, i) => html`<${Uzenet} key=${i} tonus="warning">${f.szoveg}<//>`)}
+    ${(figLathato ? beo.figyelmeztetesek : []).concat(fig).map((f, i) => html`<${Uzenet} key=${i} tonus="warning">${f.szoveg}<//>`)}
   </div>`;
 }
 
