@@ -185,7 +185,7 @@ export function karakterNezet(adat, lapok, opciok = {}) {
     hatotav: w.hatotav || null, tavolsagi: !!w.tavolsagi, ketkezes: !!w.ketkezes, atuto: !!w.atuto,
     megjegyzes: [w.ismert === false ? 'Képzetlen fegyvercsoport.' : '', w.kezi_megjegyzes || ''].filter(Boolean).join(' '),
     fegyver: w.termeszetes ? null : alapId(w.id), fegyvercsoport: w.csoport || null, termeszetes: !!w.termeszetes, beepitett: !!w.beepitett,
-    kezi: !!w.kezi, eredeti: w.eredeti || null
+    kezi: !!w.kezi, eredeti: w.eredeti || null, bonuszok: w.bonuszok || []
   }));
   // Arkánlövés (mágus, 1. szint): Pontosság (Arkánlövés), 1d6 + Akaraterő, 16 yard (Nagy lövés, 8. szint: 24 yard).
   // Nem kerül Mágiapontba. Erős lövés (10. szint): 2 MP-ért +1d6 (a támadás ablakában kapcsoló). Varázslövés (6. szint):
@@ -225,6 +225,7 @@ export function karakterNezet(adat, lapok, opciok = {}) {
     sajat_mutatvanyok: [],
     mutatvany_ar_modositok: [],
     talentumok: lap.talentumok || [],
+    kapcsolok: lap.kapcsolok || [],
     arkanumok: lap.arkanumok || [],
     varazslatok: lap.varazslatok || [],
     fegyvercsoportok: (lap.fegyvercsoportok || []).map((c) => c.id),

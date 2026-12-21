@@ -9,6 +9,7 @@ import { ellenorzes, gyujto } from './ellenoriz.js';
 import { xpKuszob, xpSzint } from './xp.js';
 import { alapId, targyJutalma, magikusBonuszok } from './jutalmak.js';
 import { kezNorm, ketKezes, targyFajta } from './kezek.js';
+import { gepiBegyujt, fegyverBonuszok } from './talentum.js';
 import { BEEPITETT_FEGYVEREK, FEGYVERTELEN_TALENTUM, OKOL_TALENTUMMAL, listaKezivel } from './fegyver.js';
 
 const ertekBol = (reszek) => reszek.reduce((a, r) => a + r.ertek, 0);
@@ -245,6 +246,7 @@ export function karakterSzamol(nyers, lapok, opciok = {}) {
     const r = reszletek(a.elem);
     if (r.fokusz && a.db >= (fokozatSzam(r.fokusz_fokozat || 'Haladó') || 2)) fokuszAd(r.fokusz, `${a.nev_hu} (${r.fokusz_fokozat || 'Haladó'})`, Math.max(...a.szintek));
   });
+  const gepiBekeres = (elemek) => gepiBegyujt(elemek, reszletek);
   const talentumFokozat = (id) => { const t = talentumok.find((x) => x.id === id); return t ? t.db : 0; };
   // Specializációk és talentumok fix juttatásai fokozatonként (reszletek.ad), például Lovag: Kopják.
   specializaciok.concat(talentumok).forEach((t) => {
@@ -258,6 +260,9 @@ export function karakterSzamol(nyers, lapok, opciok = {}) {
       });
     });
   });
+
+  // 8.4: a talentumok és specializációk gépi hatásai (reszletek.gepi): passzív bónuszok és kapcsolók
+  const gepi = gepiBekeres(specializaciok.concat(talentumok));
 
   // ---- Kézi módosítók ----
   const kezi = { egeszseg_max: [], magiapont_max: [], vedekezes: [], sebesseg: [], pancelertek: [] };
@@ -352,7 +357,14 @@ export function karakterSzamol(nyers, lapok, opciok = {}) {
     let bonusz = szam(pr.pajzs_bonusz);
     if (!talentumFokozat(talentum) && alt.pajzs_max_talentum_nelkul !== undefined) bonusz = Math.min(bonusz, szam(alt.pajzs_max_talentum_nelkul));
     vedReszek.push({ ertek: bonusz, eredet: tnev(pajzsT) });
+    // 8.4: a pajzs bónusza talentumtól (Fegyver és pajzs stílus, Mester: minden pajzs +1)
+    gepi.passziv.filter((p) => p.cel === 'pajzs' && !p.opcionalis).forEach((p) => vedReszek.push({ ertek: p.ertek, eredet: p.eredet + ' (pajzs)' }));
   }
+  // 8.4: a karakterre szóló passzív bónuszok (feltétel nélküliek)
+  gepi.passziv.filter((p) => !p.opcionalis && !p.felt).forEach((p) => {
+    if (p.cel === 'vedekezes') vedReszek.push({ ertek: p.ertek, eredet: p.eredet });
+    else if (p.cel === 'pancelertek') pancelReszek.push({ ertek: p.ertek, eredet: p.eredet });
+  });
   // a viselt mágikus páncél és pajzs Védekezés-előnye, a pajzs Páncélérték-előnye
   [pancelT, pajzsT].forEach((t) => {
     if (mb(t, 'vedekezes')) vedReszek.push({ ertek: mb(t, 'vedekezes'), eredet: tnev(t) + ' (mágikus)' });
@@ -361,6 +373,7 @@ export function karakterSzamol(nyers, lapok, opciok = {}) {
   const sebReszek = faj ? [{ ertek: szam(fr.sebesseg_alap, 10), eredet: 'Faj: ' + nevE(faj) }, { ertek: ugyesseg, eredet: 'Ügyesség' }] : [];
   if (faj && fajiBonusz.sebesseg) sebReszek.push({ ertek: fajiBonusz.sebesseg, eredet: 'Faji előny' });
   if (faj && sebessegBuntetes) sebReszek.push({ ertek: -sebessegBuntetes, eredet: 'Páncélbüntetés' });
+  gepi.passziv.filter((p) => p.cel === 'sebesseg' && !p.opcionalis && !p.felt).forEach((p) => sebReszek.push({ ertek: p.ertek, eredet: p.eredet }));
 
   const fegyverAlt = reszletek(ix.elem('Fegyverek', 'fgy_altalanos'));
   const eszlelesCsoportok = fegyverAlt.eszleles_sebzes_csoportok || ['fcs_black_powder', 'fcs_bows'];
@@ -372,9 +385,14 @@ export function karakterSzamol(nyers, lapok, opciok = {}) {
     const tulId = csr.tulajdonsag || tulajdonsagNevbol(ix, r.tulajdonsag) || 'tul_fighting';
     const fok = csr.fokusz && fokuszLista[csr.fokusz] ? fokuszLista[csr.fokusz].bonusz : 0;
     const ismert = csoportok.has(e.csoport);
-    const tamadas = tulErtek(tulId) + fok + (ismert ? 0 : szam((fegyverAlt.kepzetlen || {}).tamadas, -2)) + mb(t, 'tamadas');
+    // 8.4: talentumbónuszok a fegyverre: a feltétel nélküliek beleszámítanak, az opcionálisak (például „6 yardon belül”) csipként jelennek meg
+    const wk = { id: t.id, csoport: e.csoport, tavolsagi: !!r.tavolsagi };
+    const tb = (cel) => fegyverBonuszok(gepi.passziv, cel, wk);
+    const tbSzam = (cel) => tb(cel).filter((p) => !p.opcionalis).reduce((a, p) => a + p.ertek, 0);
+    const bonuszok = tb('tamadas').concat(tb('sebzes')).filter((p) => p.opcionalis).map((p) => ({ cel: p.cel, ertek: p.ertek, eredet: p.eredet, szoveg: p.opcionalis }));
+    const tamadas = tulErtek(tulId) + fok + (ismert ? 0 : szam((fegyverAlt.kepzetlen || {}).tamadas, -2)) + mb(t, 'tamadas') + tbSzam('tamadas');
     const sebzesTul = eszlelesCsoportok.includes(e.csoport) ? 'tul_perception' : (tulajdonsagNevbol(ix, r.sebzes_tulajdonsag) || 'tul_strength');
-    let sebzes = sebzesSzoveg(e.sebzes, tulErtek(sebzesTul) + mb(t, 'sebzes'));
+    let sebzes = sebzesSzoveg(e.sebzes, tulErtek(sebzesTul) + mb(t, 'sebzes') + tbSzam('sebzes'));
     if (!ismert) sebzes = `(${sebzes}) / 2`;
     const minEro = e.min_ero === '' || e.min_ero === null || e.min_ero === undefined ? null : szam(e.min_ero);
     // Képzetlen csoportban a hatótáv is feleződik (lefelé kerekítve).
@@ -384,7 +402,7 @@ export function karakterSzamol(nyers, lapok, opciok = {}) {
       id: t.id, nev_hu: tnev(t), magikus: !!t.magikus, csoport: e.csoport, csoport_nev: nevE(cs, e.csoport), felszerelve: !!t.felszerelve,
       ket_kez: ketKezes(ix, t.id),
       tulajdonsag: tulId, fokusz: csr.fokusz && fokuszLista[csr.fokusz] ? csr.fokusz : null,
-      tamadas, sebzes, sebzes_tulajdonsag: sebzesTul, ismert, min_ero: minEro,
+      bonuszok, tamadas, sebzes, sebzes_tulajdonsag: sebzesTul, ismert, min_ero: minEro,
       min_ero_alatt: minEro !== null && tulErtek('tul_strength') < minEro,
       hatotav, ketkezes: !!r.ketkezes, tavolsagi: !!r.tavolsagi,
       // Van-e hosszú hatótáv (ott a támadás büntetést kap), és a csoporthoz tartozik-e fókusz a szabályokban.
@@ -438,6 +456,7 @@ export function karakterSzamol(nyers, lapok, opciok = {}) {
     tulajdonsagok, fokuszok: fokuszLista,
     fegyvercsoportok: [...csoportok.entries()].map(([id, eredet]) => ({ id, nev_hu: nevE(ix.elem('Fegyvercsoportok', id), id), eredet })),
     talentumok, arkanumok, specializaciok, varazslatok,
+    kapcsolok: gepi.kapcsolok,
     egeszseg: vegso('egeszseg_max', eg),
     magiapont: magus || felulir.magiapont_max || kezi.magiapont_max.length ? vegso('magiapont_max', mp) : null,
     vedekezes: vegso('vedekezes', vedReszek),

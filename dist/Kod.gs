@@ -1390,6 +1390,17 @@ function cselekvesSzoveg(r) {
   return reszek.join(', ') || 'még nem cselekedett';
 }
 
+// 8.4: fegyverfeltétel { fegyver: [id], csoport: [id], tavolsagi: bool }; a w a támadás fegyvere { id, csoport, tavolsagi }.
+// (A karakter/talentum.js azonos nevű függvényének másolata: a csatamotor nem importálhat a karakterszámolóból.)
+function feltetelIllik(felt, w) {
+  if (!felt) return true;
+  const f = w || {};
+  if (felt.fegyver && !felt.fegyver.includes(String(f.id || '').split('~')[0])) return false;
+  if (felt.csoport && !felt.csoport.includes(f.csoport)) return false;
+  if (felt.tavolsagi !== undefined && !!f.tavolsagi !== !!felt.tavolsagi) return false;
+  return true;
+}
+
 // 8.3: a hatás céljai és időtartamai (a szerkesztő és a súgó ezt használja).
 // cel: mire hat; tul: csak a 'proba' célnál, az adott tulajdonságra szűkít (üres: minden próbára).
 const HATAS_CELOK = [
@@ -1416,7 +1427,7 @@ const hatasCelAdat = (kulcs) => HATAS_CELOK.find((c) => c.kulcs === kulcs) || nu
 // Hatás felvétele (cel: lásd HATAS_CELOK). lejar: lásd HATAS_IDOTARTAMOK; az 'n_kor' időtartamhoz korok kell.
 // forras: ki vagy mi okozza (szöveg, naplóba és súgóba); tul: a 'proba' célnál a tulajdonság kulcsa.
 // A „fogy” hatás (cel: 'proba') a következő próbánál elfogy. Azonos nevű és célú hatás felvételekor a régi cserélődik.
-function hatasHozzaadas(cs, id, { nev, cel, ertek, lejar = 'sajat', fogy = false, korok, forras, tul }) {
+function hatasHozzaadas(cs, id, { nev, cel, ertek, lejar = 'sajat', fogy = false, korok, forras, tul, felt, fokusz, kapcsolo }) {
   const r = resztvevo(cs, id);
   if (!r) return cs;
   const n = String(nev || (hatasCelAdat(cel) || {}).nev || '').trim().slice(0, 60);
@@ -1425,7 +1436,27 @@ function hatasHozzaadas(cs, id, { nev, cel, ertek, lejar = 'sajat', fogy = false
   if (fogy || lejar === 'kovetkezo_proba') h.fogy = true;
   if (forras) h.forras = String(forras).trim().slice(0, 60);
   if (tul && cel === 'proba') h.tul = tul;
-  r.hatasok = r.hatasok.filter((x) => !(x.nev === n && x.cel === cel)).concat([h]);
+  if (fokusz && cel === 'proba') h.fokusz = fokusz; // 8.4: csak az adott fókuszú próbákra (például Bátorság)
+  if (felt) h.felt = felt; // 8.4: csak az illeszkedő fegyverre (támadás, sebzés)
+  if (kapcsolo) h.kapcsolo = kapcsolo; // 8.4: a talentum kapcsolójának azonosítója
+  r.hatasok = r.hatasok.filter((x) => !(x.nev === n && x.cel === cel && (x.tul || '') === (h.tul || ''))).concat([h]);
+  return cs;
+}
+
+// 8.4: talentum-kapcsoló be- és kikapcsolása. k: { id, nev_hu, forras_nev, kizar, hatasok: [{ cel, ertek, felt, tul, fokusz }] }.
+// A hatások a csata végéig tartanak (forras: a talentum), azonos `kizar` csoport másik kapcsolója kikapcsol.
+const kapcsoloBe = (r, kapcsoloId) => ((r && r.hatasok) || []).some((h) => h.kapcsolo === kapcsoloId);
+function kapcsoloValtas(cs, id, k, be, { kizarok = [] } = {}) {
+  const r = resztvevo(cs, id);
+  if (!r || !k || !k.id) return cs;
+  const ki = new Set([k.id].concat(be && k.kizar ? kizarok.filter((x) => x.kizar === k.kizar && x.id !== k.id).map((x) => x.id) : []));
+  r.hatasok = r.hatasok.filter((h) => !ki.has(h.kapcsolo));
+  if (be) {
+    (k.hatasok || []).forEach((h) => {
+      hatasHozzaadas(cs, id, { nev: k.nev_hu, cel: h.cel, ertek: h.ertek, lejar: 'csata', forras: k.forras_nev, tul: h.tul || undefined, felt: h.felt || undefined, fokusz: h.fokusz || undefined, kapcsolo: k.id });
+      // azonos nevű és célú hatás cserélődik: a több hatásos kapcsoló (például tamadas + sebzes) különböző célú, a megegyező célúak külön nevet kapnak
+    });
+  }
   return cs;
 }
 
@@ -1437,7 +1468,7 @@ function hatasTorles(cs, id, hatasId) {
 
 // A következő próbára szóló bónuszok (cel: 'proba', például Éberség): [{ ertek, eredet }].
 // tul: a próba tulajdonsága (a tulajdonságra szűkített hatás csak azon számít).
-const probaBonuszok = (r, tul) => ((r && r.hatasok) || []).filter((h) => h.cel === 'proba' && szam(h.ertek) && (!h.tul || h.tul === tul)).map((h) => ({ ertek: szam(h.ertek), eredet: h.nev }))
+const probaBonuszok = (r, tul, fokusz) => ((r && r.hatasok) || []).filter((h) => h.cel === 'proba' && szam(h.ertek) && (!h.tul || h.tul === tul) && (!h.fokusz || h.fokusz.includes(fokusz))).map((h) => ({ ertek: szam(h.ertek), eredet: h.nev }))
   .concat(feltetelModositok(r, 'proba'));
 // A próba után elfogynak.
 function probaBonuszFogyasztas(cs, id) {
@@ -1450,7 +1481,8 @@ const vanFeltetel = (r, kulcs) => ((r && r.feltetelek) || []).some((f) => f.kulc
 // A feltételhez kötött módosítók (a DM adja: feltetelHozzaadas modositok): [{ ertek, eredet }].
 const feltetelModositok = (r, cel) => ((r && r.feltetelek) || []).flatMap((f) => (f.modositok || []).filter((m) => m.cel === cel && szam(m.ertek)).map((m) => ({ ertek: szam(m.ertek), eredet: f.nev })));
 // Egy cél módosítói részletesen (hatások és feltételek): [{ ertek, eredet, hatas? }]; a 'proba' célnál lásd probaBonuszok.
-const hatasReszek = (r, cel) => ((r && r.hatasok) || []).filter((h) => h.cel === cel && szam(h.ertek)).map((h) => ({ ertek: szam(h.ertek), eredet: h.nev, hatas: h.id }))
+// fegyver: { id, csoport, tavolsagi }; a fegyverfeltételes hatás (h.felt) csak az illeszkedő fegyvernél számít (8.4).
+const hatasReszek = (r, cel, fegyver) => ((r && r.hatasok) || []).filter((h) => h.cel === cel && szam(h.ertek) && (!h.felt || !fegyver || feltetelIllik(h.felt, fegyver))).map((h) => ({ ertek: szam(h.ertek), eredet: h.nev, hatas: h.id }))
   .concat(feltetelModositok(r, cel));
 const hatasOsszeg = (r, cel) => hatasReszek(r, cel).reduce((a, h) => a + h.ertek, 0);
 
@@ -1460,9 +1492,9 @@ function vedekezes(r, alap) {
 }
 
 // A támadás módosítói a csata állapotából: a támadó hatásai (Célzás) és a célpont feltételei (fekvő: +1 közelharcban).
-function tamadasModositok(tamado, cel, { tavolsagi = false } = {}) {
+function tamadasModositok(tamado, cel, { tavolsagi = false, fegyver = null } = {}) {
   const ki = [];
-  ((tamado && tamado.hatasok) || []).filter((h) => (h.cel === 'tamadas' || (h.cel === 'proba' && !h.tul)) && szam(h.ertek)).forEach((h) => ki.push({ ertek: szam(h.ertek), eredet: h.nev, hatas: h.id }));
+  ((tamado && tamado.hatasok) || []).filter((h) => (h.cel === 'tamadas' || (h.cel === 'proba' && !h.tul && !h.fokusz)) && szam(h.ertek) && (!h.felt || feltetelIllik(h.felt, fegyver || { tavolsagi }))).forEach((h) => ki.push({ ertek: szam(h.ertek), eredet: h.nev, hatas: h.id }));
   if (vanFeltetel(tamado, 'gunyolva')) ki.push({ ertek: -1, eredet: 'Gúnyolva' });
   feltetelModositok(tamado, 'tamadas').forEach((m) => ki.push(m));
   if (cel && !tavolsagi && (cel.feltetelek || []).some((f) => f.kulcs === 'fekszik')) ki.push({ ertek: 1, eredet: 'Fekvő célpont' });
@@ -1831,7 +1863,7 @@ function kovetkezoNev(cs) {
   return r ? (proba.kor > cs.kor ? `${r.nev} (új kör)` : r.nev) : '';
 }
 
-return { MAX_NAPLO, MAX_VISSZAVONAS, KEZDEMENYEZES_FOKUSZ, GYOGYITAS_FOKUSZ, GYOGYITAS_CELERTEK, ujKulcs, ALLAPOT_NEV, FELTETELEK, CSELEKVESEK, cselekvesAdat, mutatvanyHatasok, sebzesKifejezes, sebzesNyers, atutoEllen, sebzesSzamol, csataOsszecsapasbol, resztvevo, lepes, visszavonhato, utolsoLepes, visszavon, kezdemenyezesHianyzik, kezdemenyezesBeallitas, sorrendSzamol, athelyezes, csataKezdes, kovetkezo, sorrendElere, cselekvesEngedett, cselekvesRogzites, cselekvesFeloldas, cselekvesSzoveg, HATAS_CELOK, HATAS_IDOTARTAMOK, hatasCelAdat, hatasHozzaadas, hatasTorles, probaBonuszok, probaBonuszFogyasztas, vanFeltetel, feltetelModositok, hatasReszek, hatasOsszeg, vedekezes, tamadasModositok, tamadasUtan, egeszsegBeallitas, sebzesAlkalmazas, gyogyitas, allapotBeallitas, sebzesOsztasTerv, sebzesOsztas, sebzesOsztasSzoveg, felreAllitas, visszaHozas, fontosBeallitas, feltetelHozzaadas, feltetelTorles, belepes, resztvevoHozzaadas, resztvevoTorles, oldalValtas, karakterekFrissitese, ertekekBeallitas, fegyverKeziBeallitas, tamadasCsatara, magiapontBeallitas, kezValtasFajta, kezNormal, kezBeallitas, kezKarakterbe, karakterValtozasok, csataOsszegzes, kovetkezoNev };
+return { MAX_NAPLO, MAX_VISSZAVONAS, KEZDEMENYEZES_FOKUSZ, GYOGYITAS_FOKUSZ, GYOGYITAS_CELERTEK, ujKulcs, ALLAPOT_NEV, FELTETELEK, CSELEKVESEK, cselekvesAdat, mutatvanyHatasok, sebzesKifejezes, sebzesNyers, atutoEllen, sebzesSzamol, csataOsszecsapasbol, resztvevo, lepes, visszavonhato, utolsoLepes, visszavon, kezdemenyezesHianyzik, kezdemenyezesBeallitas, sorrendSzamol, athelyezes, csataKezdes, kovetkezo, sorrendElere, cselekvesEngedett, cselekvesRogzites, cselekvesFeloldas, cselekvesSzoveg, feltetelIllik, HATAS_CELOK, HATAS_IDOTARTAMOK, hatasCelAdat, hatasHozzaadas, kapcsoloBe, kapcsoloValtas, hatasTorles, probaBonuszok, probaBonuszFogyasztas, vanFeltetel, feltetelModositok, hatasReszek, hatasOsszeg, vedekezes, tamadasModositok, tamadasUtan, egeszsegBeallitas, sebzesAlkalmazas, gyogyitas, allapotBeallitas, sebzesOsztasTerv, sebzesOsztas, sebzesOsztasSzoveg, felreAllitas, visszaHozas, fontosBeallitas, feltetelHozzaadas, feltetelTorles, belepes, resztvevoHozzaadas, resztvevoTorles, oldalValtas, karakterekFrissitese, ertekekBeallitas, fegyverKeziBeallitas, tamadasCsatara, magiapontBeallitas, kezValtasFajta, kezNormal, kezBeallitas, kezKarakterbe, karakterValtozasok, csataOsszegzes, kovetkezoNev };
 })();
 
 // ----- web/js/jatek/csatamuvelet.js -----

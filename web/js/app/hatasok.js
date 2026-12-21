@@ -5,6 +5,7 @@ import { html, K, useState, Valaszto, Tipp, elojel } from './kozos.js';
 import * as C from '../jatek/csata.js';
 import * as SG from '../jatek/csatasugo.js';
 import { TUL_NEV } from '../jatek/proba.js';
+import { kapcsoloSzoveg } from '../karakter/talentum.js';
 
 // Gyakori körülmények a támadódobáshoz (Alapkönyv 102.: „Attack roll modifiers”, ajánlott tartomány −3 és +3).
 export const KORULMENYEK = [
@@ -26,6 +27,22 @@ export function hatasSzoveg(h) {
   const id = C.HATAS_IDOTARTAMOK.find((x) => x.kulcs === h.lejar);
   const mikor = h.lejar === 'n_kor' && h.lejar_kor ? `${h.lejar_kor}. kör elejéig` : id ? id.nev.toLowerCase() : '';
   return `${h.nev}: ${elojel(h.ertek)} ${cel ? cel.nev : h.cel}${tul}${mikor ? ', ' + mikor : ''}${h.forras ? ' · ' + h.forras : ''}`;
+}
+
+// 8.4: a talentumok és specializációk aktiválható állapotai (Berszerker düh, Kétfegyveres stílus, Egyfegyveres stílus,
+// Orgyilkos jel és a többi): kapcsolók a résztvevőn. A hatásuk a 8.3 hatásmotorban él, a csata végéig tart.
+export function Kapcsolok({ r, nz, lep }) {
+  const lista = (nz && nz.kapcsolok) || [];
+  if (!lista.length) return null;
+  const valt = (k, be) => lep(`${r.nev}: ${k.nev_hu} ${be ? 'be' : 'ki'}`, (x) => C.kapcsoloValtas(x, r.id, k, be, { kizarok: lista }));
+  return html`<div>
+    <p className="cimke" style=${{ margin: 0 }}>Talentumok, aktiválás</p>
+    <div className="csipek">${lista.map((k) => {
+      const be = C.kapcsoloBe(r, k.id);
+      return html`<${Tipp} key=${k.id} cim=${k.nev_hu} szoveg=${(k.leiras ? k.leiras + ' ' : '') + kapcsoloSzoveg(k) + '. ' + k.forras_nev + '. Koppintásra be- és kikapcsol.'}>
+        <button type="button" className="csip" aria-pressed=${be} onClick=${() => valt(k, !be)}>${k.nev_hu}</button><//>`;
+    })}</div>
+  </div>`;
 }
 
 const szamMezo = (v) => String(v).replace('−', '-').replace(/[^0-9-]/g, '').slice(0, 3);

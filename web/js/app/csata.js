@@ -22,7 +22,7 @@ import { FegyverKeziAblak } from './fegyverkezi.js';
 import { BEEPITETT_IDK, vanBeepitett, nezetBeepitett } from '../karakter/fegyver.js';
 import { atallit } from '../karakter/adat.js';
 import { CsataKezben, karakterKezbol } from './kezben.js';
-import { Hatasok, FeltetelModosito, feltetelModositoAdat, KORULMENYEK, korulmenyModositok, hatasSzoveg } from './hatasok.js';
+import { Hatasok, Kapcsolok, FeltetelModosito, feltetelModositoAdat, KORULMENYEK, korulmenyModositok, hatasSzoveg } from './hatasok.js';
 import { index as szabalyIndex } from '../karakter/szabalyindex.js';
 import * as C from '../jatek/csata.js';
 import * as O from '../jatek/osszecsapas.js';
@@ -745,6 +745,7 @@ function ResztvevoPanel({ cs, r, nz, lep, vegrehajt, setAblak, lapok, dobasNaplo
         </div>
       </div>
 
+      <${Kapcsolok} r=${r} nz=${nz} lep=${lep}/>
       <${Hatasok} r=${r} lep=${lep}/>
 
       <details className="lenyilo">
@@ -782,6 +783,7 @@ export function TamadasAblak({ cs, nezetek, lapok, kampany, forrasok, vegrehajt,
   const [eros, setEros] = useState(false); // Erős lövés: 2 MP, +1d6 (az arkánlövés)
   const [kezi, setKezi] = useState('0');
   const [korny, setKorny] = useState([]); // körülmény-csipek (8.3)
+  const [talCsip, setTalCsip] = useState([]); // talentum-bónusz csipek (8.4)
   const [sebMod, setSebMod] = useState('0');
   const [vedMod, setVedMod] = useState('0');
   const [pancelMod, setPancelMod] = useState('0');
@@ -801,9 +803,13 @@ export function TamadasAblak({ cs, nezetek, lapok, kampany, forrasok, vegrehajt,
   const figyelmeztetes = cel ? O.celpontFigyelmeztetes(cs, tamado.oldal, cel.oldal) : null;
   const fenyegetoNev = fenyegeto ? (C.resztvevo(cs, fenyegeto.forras) || {}).nev : '';
   const felelmetes = cel && !t.tavolsagi ? (cel.hatasok || []).find((h) => h.cel === 'felelmetes') : null;
-  const batorsagOssz = felelmetes ? P.probaOsszeallit(nz, { tul: 'tul_willpower', fokusz: 'fok_willpower_courage', modositok: C.probaBonuszok(tamado, 'tul_willpower') }) : null;
+  const batorsagOssz = felelmetes ? P.probaOsszeallit(nz, { tul: 'tul_willpower', fokusz: 'fok_willpower_courage', modositok: C.probaBonuszok(tamado, 'tul_willpower', 'fok_willpower_courage') }) : null;
   const felelmetesGatol = felelmetes && !(batorsag && batorsag.siker);
-  const modositok = C.tamadasModositok(tamado, cel, { tavolsagi: t.tavolsagi });
+  const fegyverFelt = { id: t.fegyver, csoport: t.fegyvercsoport, tavolsagi: !!t.tavolsagi };
+  const modositok = C.tamadasModositok(tamado, cel, { tavolsagi: t.tavolsagi, fegyver: fegyverFelt });
+  // 8.4: talentum-bónuszok, amelyek körülményhez kötöttek (például „6 yardon belül”): csip, a támadó kapcsolja
+  const talBonuszok = (t.bonuszok || []).map((b, i) => ({ ...b, kulcs: 'tb' + i }));
+  talBonuszok.filter((b) => b.cel === 'tamadas' && talCsip.includes(b.kulcs)).forEach((b) => modositok.push({ ertek: b.ertek, eredet: `${b.eredet} (${b.szoveg})` }));
   if (cselekves === 'roham') modositok.push({ ertek: 1, eredet: 'Rohamozás' });
   if (t.tavolsagi && hosszu) modositok.push({ ertek: -2, eredet: 'Hosszú táv' });
   const kezSzam = parseInt(String(kezi).replace('−', '-'), 10) || 0;
@@ -814,7 +820,7 @@ export function TamadasAblak({ cs, nezetek, lapok, kampany, forrasok, vegrehajt,
   const szamBol = (v) => Math.max(-5, Math.min(5, parseInt(String(v).replace('−', '-'), 10) || 0));
   const vedModN = szamBol(vedMod), pancelModN = szamBol(pancelMod), sebModN = szamBol(sebMod);
   const ved = celA ? (celA.vedekezes === null ? null : celA.vedekezes + vedModN) : null;
-  const sebReszek = C.hatasReszek(tamado, 'sebzes').concat(sebModN ? [{ ertek: sebModN, eredet: 'Módosító' }] : []);
+  const sebReszek = C.hatasReszek(tamado, 'sebzes', fegyverFelt).concat(talBonuszok.filter((b) => b.cel === 'sebzes' && talCsip.includes(b.kulcs)).map((b) => ({ ertek: b.ertek, eredet: `${b.eredet} (${b.szoveg})` })), sebModN ? [{ ertek: sebModN, eredet: 'Módosító' }] : []);
   const sebHatas = sebReszek.reduce((a, x) => a + x.ertek, 0);
   const uj = () => { setDobas(null); setMut(null); setMutNyitva(false); setSeb1(null); setSeb2(null); setCel2Id(''); setBatorsag(null); };
   const vedSzoveg = (r) => { const a = celAdat(r, nezetek); return a.vedekezes === null ? '' : (mutatSzam ? `, Véd. ${a.vedekezes}` : ''); };
@@ -917,6 +923,9 @@ export function TamadasAblak({ cs, nezetek, lapok, kampany, forrasok, vegrehajt,
       <div className="csipek">${KORULMENYEK.filter((k) => (t.tavolsagi ? !k.kulcs.startsWith('tulero') : true)).map((k) => html`<${Tipp} key=${k.kulcs} szoveg=${k.leiras + ' Koppintásra be- és kikapcsol.'}>
         <button type="button" className="csip" aria-pressed=${korny.includes(k.kulcs)}
           onClick=${() => { setKorny(korny.includes(k.kulcs) ? korny.filter((x) => x !== k.kulcs) : korny.concat([k.kulcs])); uj(); }}>${k.nev} ${elojel(k.ertek)}</button><//>`)}</div>
+      ${talBonuszok.length ? html`<div className="csipek">${talBonuszok.map((b) => html`<${Tipp} key=${b.kulcs} szoveg=${`${b.eredet}: ${elojel(b.ertek)} ${b.cel === 'sebzes' ? 'sebzés' : 'támadás'}, ${b.szoveg}. Koppintásra be- és kikapcsol.`}>
+        <button type="button" className="csip" aria-pressed=${talCsip.includes(b.kulcs)}
+          onClick=${() => { setTalCsip(talCsip.includes(b.kulcs) ? talCsip.filter((x) => x !== b.kulcs) : talCsip.concat([b.kulcs])); uj(); }}>${b.eredet}: ${b.szoveg} ${elojel(b.ertek)}</button><//>`)}</div>` : null}
       ${dm ? html`<details className="lenyilo"><summary>Egyszeri módosítók (DM)</summary>
         <div className="sorban">
           <${K.TextField} label="Célpont Védekezése" hint="± erre a támadásra" inputMode="numeric" value=${vedMod} onChange=${(e) => { setVedMod(e.target.value.replace(/[^0-9−-]/g, '').replace('−', '-').slice(0, 2)); uj(); }}/>
@@ -1211,7 +1220,7 @@ export function CelpontProbak({ cs, nezetek, vegrehajt, dobasNaplo, iranyitott =
 function CelpontProbaKartya({ f, cs, nz, vegrehajt, dobasNaplo, nagy }) {
   const r = C.resztvevo(cs, f.cel);
   const fok = nz ? P.fokuszAjanlas(nz, f.fokuszok, f.tul) : null;
-  const ossz = nz ? P.probaOsszeallit(nz, { tul: f.tul, fokusz: fok || undefined, modositok: C.probaBonuszok(r, f.tul) }) : { bonusz: 0, reszek: [] };
+  const ossz = nz ? P.probaOsszeallit(nz, { tul: f.tul, fokusz: fok || undefined, modositok: C.probaBonuszok(r, f.tul, fok || undefined) }) : { bonusz: 0, reszek: [] };
   const dob = (kockak, kezi) => {
     const ert = P.probaKiertekel(kockak, ossz.bonusz, { celertek: f.celertek });
     dobasNaplo({ r, mire: `${f.cel_nev}: ${f.proba_nev || P.TUL_NEV[f.tul]} (${f.varazslat} ellen)`, kockak, osszeallitas: ossz, ert, celertek: f.celertek, tipus: 'alap', kezi });
