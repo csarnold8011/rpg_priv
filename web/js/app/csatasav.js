@@ -12,6 +12,7 @@ import * as C from '../jatek/csata.js';
 import * as M from '../jatek/csatamuvelet.js';
 import * as P from '../jatek/proba.js';
 import * as LN from '../jatek/leny.js';
+import { CsataKezben } from './kezben.js';
 
 const ALLAPOT_TONUS = { aktiv: undefined, haldoklik: 'danger', kiesett: 'warning', halott: 'danger' };
 const lapokBol = (szabalyok) => (szabalyok && szabalyok.adat && szabalyok.adat.lapok) || null;
@@ -70,9 +71,9 @@ function CsataSav({ szerver, allapot, naploz }) {
   // a saját résztvevők lény-nézete (karakterlap vagy a követő statblokkja)
   const nezetek = useMemo(() => {
     const m = {};
-    sajat.forEach((r) => { m[r.id] = LN.nezetKezivel(forrasNezet(r.forras, { allapot, lapok }), r.fegyver_kezi, r.plusz_tamadasok); });
+    sajat.forEach((r) => { m[r.id] = LN.nezetKezivel(forrasNezet(r.forras, { allapot, lapok, kezben: r.kezben }), r.fegyver_kezi, r.plusz_tamadasok); });
     return m;
-  }, [iranyitott.join(), sajat.map((r) => JSON.stringify(r.fegyver_kezi || '') + JSON.stringify(r.plusz_tamadasok || '')).join(), allapot, lapok]);
+  }, [iranyitott.join(), sajat.map((r) => JSON.stringify(r.fegyver_kezi || '') + JSON.stringify(r.plusz_tamadasok || '') + JSON.stringify(r.kezben || '')).join(), allapot, lapok]);
   const kampany = allapot.kampany;
   const forrasok = kampany.aktiv_forrasok || [];
   const dobasNaplo = ({ r, mire, kockak, osszeallitas, ert, celertek, tipus, kezi }) => {
@@ -97,7 +98,7 @@ function CsataSav({ szerver, allapot, naploz }) {
           ? html`<${Uzenet} tonus="success"><strong>Te következel: ${soron.nev}</strong> <span className="kicsi">(${C.cselekvesSzoveg(soron)})</span><//>`
           : html`<p style=${{ margin: 0 }}>Soron: <strong>${soron ? soron.nev : '…'}</strong></p>`}` : null}
         <${CelpontProbak} cs=${cs} nezetek=${nezetek} vegrehajt=${vegrehajt} dobasNaplo=${dobasNaplo} iranyitott=${iranyitott} nagy=${true}/>
-        ${sajat.map((r) => html`<${SajatResztvevo} key=${r.id} r=${r} nz=${nezetek[r.id]} cs=${cs} lapok=${lapok} vegrehajt=${vegrehajt} setAblak=${setAblak}/>`)}
+        ${sajat.map((r) => html`<${SajatResztvevo} key=${r.id} r=${r} nz=${nezetek[r.id]} cs=${cs} lapok=${lapok} vegrehajt=${vegrehajt} setAblak=${setAblak} allapot=${allapot}/>`)}
         ${!sajat.length ? html`<p className="halvany kicsi">Ebben a csatában nincs általad irányított résztvevő; a DM vezeti.</p>` : null}
         <${SorrendLista} cs=${cs} sorrendben=${sorrendben}/>
         <div className="gombsor">
@@ -146,7 +147,7 @@ function KezdemenyezesKartyak({ cs, sajat, nezetek, vegrehajt, dobasNaplo }) {
 }
 
 // Egy saját résztvevő: Egészség, Mágiapont, feltételek, és ha soron van, a gyors gombok.
-function SajatResztvevo({ r, nz, cs, lapok, vegrehajt, setAblak }) {
+function SajatResztvevo({ r, nz, cs, lapok, vegrehajt, setAblak, allapot }) {
   const [szabad, setSzabad] = useState('');
   const [szabadFajta, setSzabadFajta] = useState('mellek');
   const soron = cs.allapot === 'fut' && cs.soron === r.id;
@@ -200,6 +201,7 @@ function SajatResztvevo({ r, nz, cs, lapok, vegrehajt, setAblak }) {
         </div>
       </details>
     </div>` : null}
+    ${harcol && allapot ? html`<${CsataKezben} r=${r} cs=${cs} nz=${nz} allapot=${allapot} lapok=${lapok} vegrehajt=${vegrehajt}/>` : null}
     ${soron ? html`<div className="gombsor"><${Tipp} szoveg=${SG.SUGO.kor_vege}><${K.Button} size="lg" variant=${harcol ? 'secondary' : 'primary'} onClick=${() => vegrehajt({ tipus: 'kovetkezo', r: r.id })}>Kész, a köröm vége<//><//></div>` : null}
   </div>`;
 }

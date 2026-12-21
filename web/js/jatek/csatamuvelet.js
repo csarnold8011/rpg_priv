@@ -19,6 +19,9 @@
 //   celpont_proba  { proba_id, osszeg, kockak, kezi }
 //   mutatvany_proba { proba_id, fel: 'tamado' | 'cel', osszeg, sarkany, tul, kockak, kezi }
 // A támadás és a varázslat mutatvany_probak mezője: [{ mutatvany, nev }] a próbát kérő mutatványok (MUTATVANY_PROBAK).
+//   kez            { kezben: { fo, mellek, ket, viselt }, elotte?: { fo, mellek, ket } (ha a résztvevőn még nincs kezben),
+//                  pancel: bool (a páncél is változott, csak a DM), szoveg }  (8.2: kezek és
+//                  viselet; elővétel Előkészítés, mellék cselekvés, elejtés szabad; a karakterbe íródik)
 //   visszavonas    {} (a játékos csak a saját utolsó lépését vonhatja vissza)
 // A függő próbák a csata `fuggo` listájában. A varázslat célpontjáé: { id, varazslo, varazslo_nev, varazslat, cel, cel_nev,
 //   tul, fokuszok, proba_nev, celertek, teljes, csokkentett, atuto, kor }; a célpont irányítója (és a DM) dobja.
@@ -38,7 +41,7 @@ const reszletekBol = (e) => {
 let szamlalo = 0;
 const ujId = (elotag) => { szamlalo = (szamlalo + 1) % 1000; return `${elotag}_${Date.now().toString(36).slice(-4)}${Math.random().toString(36).slice(2, 5)}${szamlalo}`; };
 
-export const MUVELET_TIPUSOK = ['kezdemenyezes', 'cselekves', 'kovetkezo', 'tamadas', 'gyogyitas', 'varazslat', 'celpont_proba', 'mutatvany_proba', 'visszavonas'];
+export const MUVELET_TIPUSOK = ['kezdemenyezes', 'cselekves', 'kovetkezo', 'tamadas', 'gyogyitas', 'varazslat', 'celpont_proba', 'mutatvany_proba', 'kez', 'visszavonas'];
 const ismeretlenHp = (r) => !r || r.egeszseg === null || r.egeszseg === undefined;
 
 // ---------------- Varázslatok ----------------
@@ -186,7 +189,7 @@ export function celVedekezes(cel) {
   return C.vedekezes(cel, cel.ertekek.vedekezes);
 }
 const celPancel = (cel, m) => (cel && cel.ertekek && Number.isFinite(Number(cel.ertekek.pancelertek)) ? Number(cel.ertekek.pancelertek) : szam(m && m.pancel));
-const celAtutoEllen = (cel) => !!(cel && cel.ertekek && cel.ertekek.atuto_ellen);
+const celAtutoEllen = (cel) => C.atutoEllen(cel && cel.ertekek && cel.ertekek.atuto_ellen);
 
 // Sebzés alkalmazása; a játékos szűrt nézetében az ismeretlen Egészségű célpontot nem érinti (azt a háttér számolja).
 function sebez(x, id, v) {
@@ -250,6 +253,12 @@ export function muveletLeiras(cs, m) {
       return `${ki}: ${a ? a.nev : m.kulcs}${plusz}`;
     }
     case 'kovetkezo': return `${nevE(cs, cs.soron) || ki} köre véget ért`;
+    case 'kez': {
+      const rr = C.resztvevo(cs, m.r);
+      const fajta = C.kezValtasFajta((rr && rr.kezben) || m.elotte, m.kezben);
+      const sz = String(m.szoveg || '').trim().slice(0, 140) || 'kézváltás';
+      return `${ki}: ${sz}${fajta === 'mellek' ? ' (Előkészítés)' : ''}`;
+    }
     case 'tamadas': {
       const e = tamadasEredmeny(cs, m);
       const mut = mutatvanySor(m);
@@ -302,6 +311,13 @@ export function muveletAlkalmazas(x, m) {
       return x;
     }
     case 'kovetkezo': return C.kovetkezo(x);
+    case 'kez': {
+      const fajta = C.kezValtasFajta((r && r.kezben) || m.elotte, m.kezben);
+      // a DM csatán kívüli körben is válthat; ilyenkor nem fogy cselekvés
+      if (fajta === 'mellek' && (!x.soron || x.soron === m.r)) C.cselekvesRogzites(x, m.r, 'mellek', 'Előkészítés');
+      if (fajta === 'mellek' && r && C.vanFeltetel(r, 'lefegyverezve')) r.feltetelek = r.feltetelek.filter((f) => f.kulcs !== 'lefegyverezve');
+      return C.kezBeallitas(x, m.r, m.kezben);
+    }
     case 'tamadas': {
       const e = tamadasEredmeny(x, m);
       const a = C.cselekvesAdat(m.cselekves) || C.cselekvesAdat('tamadas');
@@ -432,11 +448,19 @@ export function muveletEllenorzes(cs, m, { iranyitott = [], dm = false, szerzo =
     if (cs.allapot !== 'kezdemenyezes') return 'A kezdeményezést már lezárták; a DM rendezi.';
     return null;
   }
+  if (m.tipus === 'kez') {
+    if (!m.kezben || typeof m.kezben !== 'object') return 'Hiányzik, mi legyen a kézben.';
+    if (m.pancel) return 'Páncélt csatában a DM engedélyével, a DM vesz fel vagy le.';
+    if (r.forras.tipus !== 'karakter') return 'Csak karakter válthat fegyvert itt.';
+    // elejtés és eltevés bármikor szabad, elővétel csak a saját körödben, mellék cselekvésként
+    if (C.kezValtasFajta(r.kezben || m.elotte, m.kezben) === 'szabad') return null;
+  }
   if (cs.allapot !== 'fut') return 'A csata még nem indult el.';
   if (cs.soron !== r.id) return 'Nem te következel.';
   if (m.tipus === 'kovetkezo') return null;
   if (r.allapot !== 'aktiv') return 'Ez a résztvevő most nem cselekedhet.';
   const fajta = m.tipus === 'cselekves' ? (m.szabad ? (m.szabad.fajta || 'mellek') : ((C.cselekvesAdat(m.kulcs) || {}).fajta || 'fo'))
+    : m.tipus === 'kez' ? C.kezValtasFajta(r.kezben || m.elotte, m.kezben)
     : m.tipus === 'varazslat' ? (m.fajta || 'fo') : m.tipus === 'tamadas' ? ((C.cselekvesAdat(m.cselekves) || { fajta: 'fo' }).fajta) : 'fo';
   if (m.tipus === 'cselekves' && !m.szabad && !C.cselekvesAdat(m.kulcs)) return 'Ismeretlen cselekvés.';
   if (m.tipus === 'cselekves' && m.kulcs === 'futas' && C.vanFeltetel(r, 'fekszik')) return 'Fekve nem lehet futni: előbb Mozgással felállni.';
@@ -481,7 +505,7 @@ export function jatekosNezet(cs, { beallitas = {}, iranyitott = [], szerzo = '' 
       o.egeszseg_max = null;
       o.magiapont = null;
       o.haldoklas_kor = null;
-      o.ertekek = r.ertekek ? { vedekezes: r.ertekek.vedekezes, pancelertek: r.ertekek.pancelertek, atuto_ellen: !!r.ertekek.atuto_ellen } : null;
+      o.ertekek = r.ertekek ? { vedekezes: r.ertekek.vedekezes, pancelertek: r.ertekek.pancelertek, atuto_ellen: C.atutoEllen(r.ertekek.atuto_ellen) } : null;
     }
     return o;
   });

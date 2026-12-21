@@ -21,6 +21,8 @@ import { XpKiosztas } from './xpkiosztas.js';
 import { FegyverKeziAblak } from './fegyverkezi.js';
 import { BEEPITETT_IDK, vanBeepitett, nezetBeepitett } from '../karakter/fegyver.js';
 import { atallit } from '../karakter/adat.js';
+import { CsataKezben, karakterKezbol } from './kezben.js';
+import { index as szabalyIndex } from '../karakter/szabalyindex.js';
 import * as C from '../jatek/csata.js';
 import * as O from '../jatek/osszecsapas.js';
 import * as LN from '../jatek/leny.js';
@@ -73,12 +75,18 @@ async function pillanatkepekGyujtese(forrasok, { lapok, allapot, api }) {
 }
 
 // Egy forrás lény-nézete: karakter a kampány állapotából (a karakterlap számolójával), szörny és NJK a pillanatképből.
-export function forrasNezet(forras, { allapot, lapok, pk = {} }) {
+// kezben (8.2): a résztvevő csatabeli kezei; a karakter adatán ezekkel számol (a csata gyorsabb a mentésnél).
+export function forrasNezet(forras, { allapot, lapok, pk = {}, kezben = null }) {
   if (!lapok) return null;
   if (forras.tipus === 'karakter') {
     const kar = (allapot.karakterek || []).find((c) => c.id === forras.id && c.adat);
     if (!kar) return null;
-    try { return LN.lenyNezet({ tipus: 'karakter', adat: atallit(kar.adat), id: kar.id }, lapok); } catch (e) { return null; }
+    try {
+      // másolaton: az atallit a tárgylistát nem másolja, a kampány állapota nem változhat
+      const adat = atallit(kezben ? JSON.parse(JSON.stringify(kar.adat)) : kar.adat);
+      if (kezben) C.kezKarakterbe(adat, kezben);
+      return LN.lenyNezet({ tipus: 'karakter', adat, id: kar.id }, lapok);
+    } catch (e) { return null; }
   }
   if (forras.tipus === 'szorny') {
     const sor = pk[pkKulcs(forras)] || ((lapok && lapok['Szörnyek']) || []).find((x) => x.id === forras.id);
@@ -99,16 +107,16 @@ export function egeszsegAdat(nz) {
     magiapont: nz.magiapont ? nz.magiapont.aktualis : null, ertekek: ertekekNezetbol(nz) };
 }
 export function ertekekNezetbol(nz) {
-  return { vedekezes: nz.vedekezes.ertek, pancelertek: nz.pancelertek.ertek, atuto_ellen: !!nz.pancelertek.atuto_ellen,
+  return { vedekezes: nz.vedekezes.ertek, pancelertek: nz.pancelertek.ertek, atuto_ellen: C.atutoEllen(nz.pancelertek.atuto_ellen),
     magiapont_max: nz.magiapont ? nz.magiapont.ertek : null, akaratero: (nz.tulajdonsagok.tul_willpower || {}).ertek || 0 };
 }
 
 // A célpont Védekezése (a csata hatásaival), Páncélértéke és nézete: a nézetből, ha látható, különben a csata állapotából.
 export function celAdat(r, nezetek) {
   const nz = nezetek && nezetek[r.id];
-  if (nz) return { vedekezes: C.vedekezes(r, nz.vedekezes.ertek), pancelertek: nz.pancelertek.ertek, atuto_ellen: !!nz.pancelertek.atuto_ellen, nz };
+  if (nz) return { vedekezes: C.vedekezes(r, nz.vedekezes.ertek), pancelertek: nz.pancelertek.ertek, atuto_ellen: C.atutoEllen(nz.pancelertek.atuto_ellen), nz };
   const e = r.ertekek || {};
-  return { vedekezes: M.celVedekezes(r), pancelertek: Number.isFinite(Number(e.pancelertek)) ? Number(e.pancelertek) : 0, atuto_ellen: !!e.atuto_ellen, nz: null };
+  return { vedekezes: M.celVedekezes(r), pancelertek: Number.isFinite(Number(e.pancelertek)) ? Number(e.pancelertek) : 0, atuto_ellen: C.atutoEllen(e.atuto_ellen), nz: null };
 }
 
 export const kezdemenyezesOssze = (nz) => P.probaOsszeallit(nz, { tul: 'tul_dexterity', fokusz: C.KEZDEMENYEZES_FOKUSZ });
@@ -260,12 +268,12 @@ export function CsataOldal({ kampanyId, id, Oldalfej }) {
     if (!cs || !allapot) return m;
     const forras = {};
     cs.resztvevok.forEach((r) => {
-      const k = pkKulcs(r.forras);
-      if (!(k in forras)) forras[k] = forrasNezet(r.forras, { allapot, lapok, pk });
+      const k = pkKulcs(r.forras) + (r.kezben ? JSON.stringify(r.kezben) : '');
+      if (!(k in forras)) forras[k] = forrasNezet(r.forras, { allapot, lapok, pk, kezben: r.kezben });
       m[r.id] = LN.nezetKezivel(forras[k], r.fegyver_kezi, r.plusz_tamadasok);
     });
     return m;
-  }, [cs && cs.resztvevok.map((r) => pkKulcs(r.forras) + JSON.stringify(r.fegyver_kezi || '') + JSON.stringify(r.plusz_tamadasok || '')).join(), allapot, lapok, pk]);
+  }, [cs && cs.resztvevok.map((r) => pkKulcs(r.forras) + JSON.stringify(r.fegyver_kezi || '') + JSON.stringify(r.plusz_tamadasok || '') + JSON.stringify(r.kezben || '')).join(), allapot, lapok, pk]);
 
   // a játékos karakterek Egészsége és Mágiapontja a karakterlapról, és mindenki csataértékei a nézetből
   // (a háttér ezekből számolja a játékosok lépéseit)
@@ -279,6 +287,28 @@ export function CsataOldal({ kampanyId, id, Oldalfej }) {
       return valt;
     });
   }, [allapot && allapot.karakterek, nezetek]);
+
+  // 8.2: a karakterlapon váltott kezek átvétele a résztvevőre (csak ha a karakteren változott; a csatabeli váltás
+  // a lépéssel a karakterbe íródik, így a kettő egyezik)
+  const latottKez = useRef({});
+  useEffect(() => {
+    if (!cs || !allapot || !lapok || c.fuggo()) return;
+    const ix = szabalyIndex(lapok);
+    const most = {};
+    (allapot.karakterek || []).forEach((k) => { if (k.adat) { try { most[k.id] = karakterKezbol(atallit(JSON.parse(JSON.stringify(k.adat))), ix); } catch (e) { /* hiányos karakter */ } } });
+    c.helyi((x) => {
+      let valt = false;
+      x.resztvevok.forEach((r) => {
+        if (r.forras.tipus !== 'karakter' || !most[r.forras.id]) return;
+        const uj = JSON.stringify(most[r.forras.id]);
+        const latott = latottKez.current[r.forras.id];
+        latottKez.current[r.forras.id] = uj;
+        if (uj === latott) return;
+        if (JSON.stringify(C.kezNormal(r.kezben)) !== JSON.stringify(C.kezNormal(most[r.forras.id]))) { C.kezBeallitas(x, r.id, most[r.forras.id]); valt = true; }
+      });
+      return valt;
+    });
+  }, [allapot && allapot.karakterek, lapok, cs && cs.resztvevok.length]);
 
   const vissza = [`#/dm/kampany/${kampanyId}`, allapot ? allapot.kampany.cim : 'Kampány'];
   if (c.hiba && !allapot) return html`<div><${Oldalfej} cim="Csata" vissza=${vissza}/><${Uzenet}>${c.hiba.message}<//></div>`;
@@ -304,7 +334,7 @@ export function CsataOldal({ kampanyId, id, Oldalfej }) {
   };
   // egy művelet (csatamuvelet.js) a DM nevében: lépésként, a teljes állapottal
   const vegrehajt = (m) => lep(M.muveletLeiras(cs, m), (x) => M.muveletAlkalmazas(x, m));
-  const ctx = { cs, nezetek, lapok, kampany, forrasok, lep, vegrehajt, dobasNaplo, setAblak, setKijelolt };
+  const ctx = { cs, nezetek, lapok, kampany, forrasok, lep, vegrehajt, dobasNaplo, setAblak, setKijelolt, allapot };
   const lezart = cs.allapot === 'lezart';
 
   return html`<div>
@@ -587,7 +617,7 @@ function DmGyors({ cs, r, lep }) {
   </div>`;
 }
 
-function ResztvevoPanel({ cs, r, nz, lep, vegrehajt, setAblak, lapok, dobasNaplo }) {
+function ResztvevoPanel({ cs, r, nz, lep, vegrehajt, setAblak, lapok, dobasNaplo, allapot }) {
   const [szam, setSzam] = useState('');
   const [fegyverSzerk, setFegyverSzerk] = useState(null);
   const [feltetel, setFeltetel] = useState('fekszik');
@@ -633,6 +663,8 @@ function ResztvevoPanel({ cs, r, nz, lep, vegrehajt, setAblak, lapok, dobasNaplo
             onClick=${() => setAblak({ tipus: 'varazslat', varazslo: r.id })}>Varázslat<//><//>` : null}
         </div>
       </div>` : null}
+
+      ${nz && allapot ? html`<${CsataKezben} r=${r} cs=${cs} nz=${nz} allapot=${allapot} lapok=${lapok} vegrehajt=${vegrehajt} dm=${true}/>` : null}
 
       ${nz ? html`<details className="lenyilo">
         <summary>Fegyverek és támadások módosítása</summary>

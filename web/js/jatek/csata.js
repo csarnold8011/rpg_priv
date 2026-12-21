@@ -131,9 +131,14 @@ export function sebzesNyers(kif, kockak = [], extra = []) {
 
 // A tényleges sebzés: a dobás és a bónuszok összege, a Páncélérték levonásával (átütő sebzésnél nem, kivéve az
 // átütő ellen is védő lényt; Páncéltörés: fél Páncélérték, lefelé kerekítve). Soha nem negatív.
+// Az átütő sebzés elleni páncél jelzője: true, 'fel' vagy false.
+export const atutoEllen = (x) => (x === 'fel' ? 'fel' : !!x);
+
 export function sebzesSzamol({ osszeg, pancelertek = 0, atuto = false, atuto_ellen = false, fel_pancel = false }) {
   let pe = Math.max(0, szam(pancelertek));
+  // atuto_ellen: true (a páncél az átütő ellen is véd) vagy 'fel' (Páncélviselet Mester: a fele)
   if (atuto && !atuto_ellen) pe = 0;
+  else if (atuto && atuto_ellen === 'fel') pe = Math.floor(pe / 2);
   if (fel_pancel) pe = Math.floor(pe / 2);
   const nyers = Math.max(0, szam(osszeg));
   return { nyers, pancel: pe, vegso: Math.max(0, nyers - pe) };
@@ -746,6 +751,44 @@ export function magiapontBeallitas(cs, id, ertek) {
 
 // A lépés során megváltozott karakter-értékek (a háttér ezeket a karakter állapotába írja):
 // { [karakter id]: { egeszseg, magiapont? } }.
+// ---------------- Kezek és viselet (8.2) ----------------
+// A karakter résztvevőn: kezben: { fo, mellek, ket (kétkezes tárgy), viselt: [tárgy id] } (a felszerelt jelet kapó tárgyak: a kézben lévők és
+// a viselt páncél). A csata ezt írja vissza a karakterbe (karakterValtozasok, kezKarakterbe); a nézet ebből számol.
+const kezDarabok = (k) => {
+  const m = {};
+  if (!k) return m;
+  (k.ket ? [k.fo] : [k.fo, k.mellek]).filter(Boolean).forEach((x) => { m[x] = (m[x] || 0) + 1; });
+  return m;
+};
+// Elővétel vagy felvétel: Előkészítés (mellék cselekvés); csak elejtés vagy eltevés: szabad.
+export function kezValtasFajta(elotte, utana) {
+  const regi = kezDarabok(elotte);
+  const uj = kezDarabok(utana);
+  return Object.keys(uj).some((x) => uj[x] > (regi[x] || 0)) ? 'mellek' : 'szabad';
+}
+export function kezNormal(k) {
+  if (!k || typeof k !== 'object') return null;
+  const id = (x) => (x ? String(x).slice(0, 120) : null);
+  return { fo: id(k.fo), mellek: id(k.mellek), ket: !!k.ket && !!k.fo && k.fo === k.mellek, viselt: Array.isArray(k.viselt) ? k.viselt.slice(0, 6).map((x) => String(x).slice(0, 120)) : [] };
+}
+export function kezBeallitas(cs, id, kezben) {
+  const r = resztvevo(cs, id);
+  if (!r) return cs;
+  r.kezben = kezNormal(kezben);
+  return cs;
+}
+// A kezek beírása a karakter adatába (helyben). Igazat ad, ha változott.
+export function kezKarakterbe(adat, kezben) {
+  const k = kezNormal(kezben);
+  if (!k || !adat) return false;
+  adat.felszereles = adat.felszereles && typeof adat.felszereles === 'object' ? adat.felszereles : {};
+  const f = adat.felszereles;
+  const elotte = JSON.stringify([f.kezben || null, (f.targyak || []).map((t) => !!(t && t.felszerelve))]);
+  f.kezben = { fo: k.fo, mellek: k.mellek };
+  (f.targyak || []).forEach((t) => { if (t && t.id) t.felszerelve = k.viselt.indexOf(t.id) >= 0; });
+  return JSON.stringify([f.kezben, (f.targyak || []).map((t) => !!(t && t.felszerelve))]) !== elotte;
+}
+
 export function karakterValtozasok(elotte, utana) {
   const ki = {};
   (utana.resztvevok || []).forEach((r) => {
@@ -754,6 +797,11 @@ export function karakterValtozasok(elotte, utana) {
     const mpValt = r.magiapont !== null && r.magiapont !== undefined && (!v || v.magiapont !== r.magiapont);
     if (!v || v.egeszseg !== r.egeszseg || mpValt) {
       ki[r.forras.id] = { egeszseg: r.egeszseg };
+      if (r.magiapont !== null && r.magiapont !== undefined) ki[r.forras.id].magiapont = r.magiapont;
+    }
+    // 8.2: a csatában váltott kezek és viselet (a visszavonás is visszaíródik)
+    if (r.kezben && v && JSON.stringify(v.kezben || null) !== JSON.stringify(r.kezben)) {
+      ki[r.forras.id] = Object.assign(ki[r.forras.id] || { egeszseg: r.egeszseg }, { kezben: r.kezben });
       if (r.magiapont !== null && r.magiapont !== undefined) ki[r.forras.id].magiapont = r.magiapont;
     }
   });

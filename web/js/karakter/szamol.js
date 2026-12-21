@@ -8,6 +8,7 @@ import { atallit } from './adat.js';
 import { ellenorzes, gyujto } from './ellenoriz.js';
 import { xpKuszob, xpSzint } from './xp.js';
 import { alapId, targyJutalma, magikusBonuszok } from './jutalmak.js';
+import { kezNorm, ketKezes, targyFajta } from './kezek.js';
 import { BEEPITETT_FEGYVEREK, FEGYVERTELEN_TALENTUM, OKOL_TALENTUMMAL, listaKezivel } from './fegyver.js';
 
 const ertekBol = (reszek) => reszek.reduce((a, r) => a + r.ertek, 0);
@@ -312,9 +313,12 @@ export function karakterSzamol(nyers, lapok, opciok = {}) {
   });
   const tnev = (t) => (t.magikus && t.magikus.nev) || t.nev || nevE(t.elem);
   const mb = (t, k) => (t && t.magikus ? t.magikus.bonusz[k] || 0 : 0);
+  // 8.2: a kezek (főkéz, mellékkéz) a kezben mezőből; a pajzs a mellékkézben számít, a páncél a felszerelt jelzőből
+  const kez = kezNorm(adat, ix);
+  const kezbenIds = [kez.fo, kez.mellek].filter(Boolean);
   const viselt = targyak.filter((t) => t.felszerelve && t.elem && t.id.startsWith('pan_'));
-  const pancelT = viselt.find((t) => reszletek(t.elem).tipus === 'pancel') || null;
-  const pajzsT = viselt.find((t) => reszletek(t.elem).tipus === 'pajzs') || null;
+  const pancelT = viselt.find((t) => targyFajta(ix, t.id) === 'pancel') || null;
+  const pajzsT = (kez.mellek && targyak.find((t) => t.id === kez.mellek && t.elem && targyFajta(ix, t.id) === 'pajzs')) || null;
 
   let sebessegBuntetes = 0;
   let ugyessegBuntetes = 0;
@@ -339,6 +343,8 @@ export function karakterSzamol(nyers, lapok, opciok = {}) {
   const ugyesseg = tulErtek('tul_dexterity');
   const vedReszek = [{ ertek: 10, eredet: 'Alap' }, { ertek: ugyesseg, eredet: 'Ügyesség' }];
   if (fajiBonusz.vedekezes) vedReszek.push({ ertek: fajiBonusz.vedekezes, eredet: 'Faji előny' });
+  // Páncélviselet nélkül a büntetés minden Ügyesség alapú számításra vonatkozik, a Védekezésre is (Alapkönyv, Armor Training)
+  if (ugyessegBuntetes) vedReszek.push({ ertek: -ugyessegBuntetes, eredet: 'Páncélbüntetés (képzetlen)' });
   if (pajzsT) {
     const pr = reszletek(pajzsT.elem);
     const alt = reszletek(ix.elem('Páncélok', 'pan_altalanos'));
@@ -376,6 +382,7 @@ export function karakterSzamol(nyers, lapok, opciok = {}) {
     if (!ismert && r.rovid) hatotav = [r.rovid, r.hosszu].filter(Boolean).map((x) => Math.floor(szam(x) / 2) + ' yard').join(' / ');
     return {
       id: t.id, nev_hu: tnev(t), magikus: !!t.magikus, csoport: e.csoport, csoport_nev: nevE(cs, e.csoport), felszerelve: !!t.felszerelve,
+      ket_kez: ketKezes(ix, t.id),
       tulajdonsag: tulId, fokusz: csr.fokusz && fokuszLista[csr.fokusz] ? csr.fokusz : null,
       tamadas, sebzes, sebzes_tulajdonsag: sebzesTul, ismert, min_ero: minEro,
       min_ero_alatt: minEro !== null && tulErtek('tul_strength') < minEro,
@@ -385,7 +392,7 @@ export function karakterSzamol(nyers, lapok, opciok = {}) {
       csoport_fokusz_nelkul: !!cs && !csr.fokusz, atuto: !!r.atuto
     };
   };
-  const fegyverek = targyak.filter((t) => t.id.startsWith('fgy_') && t.elem).map(fegyverSzamol);
+  const fegyverek = targyak.filter((t) => t.id.startsWith('fgy_') && t.elem).map((t) => fegyverSzamol({ ...t, felszerelve: kezbenIds.includes(t.id) }));
 
   // Beépített fegyverek (ököl, rögtönzött fegyver): mindig kéznél vannak, nem tárgyak. Ha a szabályadatban van
   // ilyen sor (azonosító vagy angol név szerint), az adja a nevét és a sebzését; ököl a Fegyvertelen harcmodorral 1d6.
@@ -438,6 +445,13 @@ export function karakterSzamol(nyers, lapok, opciok = {}) {
     pancelertek: vegso('pancelertek', pancelReszek),
     pancel: pancelT ? { id: pancelT.id, nev_hu: tnev(pancelT), buntetes: sebessegBuntetes, ugyesseg_buntetes: ugyessegBuntetes } : null,
     pajzs: pajzsT ? { id: pajzsT.id, nev_hu: tnev(pajzsT) } : null,
+    // Páncélviselet Mester: az átütő sebzés ellen a Páncélérték fele (lefelé kerekítve)
+    atuto_ellen: pancelT && talentumFokozat('tal_armor_training') >= 3 ? 'fel' : false,
+    kezben: {
+      fo: kez.fo, mellek: kez.mellek, ket: kez.ket,
+      nevek: Object.fromEntries(kezbenIds.map((id) => { const t = targyak.find((x) => x.id === id); return [id, t ? (t.elem ? tnev(t) : t.nev || id) : id]; })),
+      fajtak: Object.fromEntries(kezbenIds.map((id) => [id, targyFajta(ix, id)]))
+    },
     // a DM kézi módosításai (karakterlap): a végső értékeket írják felül
     fegyverek: listaKezivel(fegyverek, adat.fegyver_kezi),
     nyelvek: [...new Set([...(fr.nyelvek || []), ...(adat.alap.nyelvek || [])])],

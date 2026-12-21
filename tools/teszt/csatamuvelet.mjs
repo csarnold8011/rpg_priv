@@ -220,5 +220,41 @@ if (process.env.FAGE_SZABALYOK) {
   ellenoriz(C.resztvevo(c4, l).magiapont === mp0, 'visszavonásnál a Mágiapont visszajár');
 }
 
+// ---- kezek és viselet (8.2) ----
+{
+  let m = C.csataOsszecsapasbol(o, (p) => ADAT[p.forras.id]);
+  const iD = (nev) => m.resztvevok.find((r) => r.nev === nev).id;
+  const [d, l] = [iD('Dorn'), iD('Lia')];
+  m.resztvevok.forEach((r) => { if (!r.rejtett) r.kezdemenyezes = { osszeg: r.id === d ? 20 : r.id === l ? 15 : 5, sarkany: 1, tul: 1 }; });
+  m.sorrend = C.sorrendSzamol(m).sorrend;
+  m = C.csataKezdes(m);
+  m = C.kezBeallitas(m, d, { fo: 'fgy_mace', mellek: 'pan_medium_shield', viselt: ['fgy_mace', 'pan_medium_shield', 'pan_heavy_mail'] });
+  m = C.kezBeallitas(m, l, { fo: 'fgy_staff', mellek: null, viselt: ['fgy_staff'] });
+  m = C.feltetelHozzaadas(m, d, { kulcs: 'lefegyverezve' });
+  const ijjal = { tipus: 'kez', r: d, kezben: { fo: 'fgy_long_bow', mellek: 'fgy_long_bow', ket: true, viselt: ['fgy_long_bow', 'pan_heavy_mail'] }, szoveg: 'Hosszú íj elő (két kézben)' };
+  ellenoriz(M.muveletEllenorzes(m, ijjal, { iranyitott: [d] }) === null, 'a játékos a saját körében előveheti az íjat');
+  ellenoriz(M.muveletEllenorzes(m, { ...ijjal, r: l }, { iranyitott: [l] }) === 'Nem te következel.', 'elővétel más körében nem');
+  ellenoriz(M.muveletEllenorzes(m, { tipus: 'kez', r: l, kezben: { fo: null, mellek: null, viselt: [] }, szoveg: 'Bot elejtése' }, { iranyitott: [l] }) === null, 'elejtés bármikor (szabad)');
+  ellenoriz(M.muveletEllenorzes(m, { ...ijjal, pancel: true }, { iranyitott: [d] }) !== null && M.muveletEllenorzes(m, { ...ijjal, pancel: true }, { dm: true }) === null, 'páncél csatában csak a DM-nél');
+  const elotte = m;
+  m = M.muveletLepes(m, ijjal, C.ujKulcs());
+  const dr = C.resztvevo(m, d);
+  ellenoriz(dr.kezben.fo === 'fgy_long_bow' && dr.kezben.ket && dr.cselekves.mellek === 1 && !C.vanFeltetel(dr, 'lefegyverezve'), 'az íj kézben, mellék cselekvés fogyott, a Lefegyverezve lekerült', dr.cselekves);
+  ellenoriz(/Hosszú íj elő \(két kézben\) \(Előkészítés\)/.test(m.naplo[m.naplo.length - 1].szoveg || JSON.stringify(m.naplo[m.naplo.length - 1])), 'naplósor', m.naplo[m.naplo.length - 1]);
+  const kv = C.karakterValtozasok(elotte, m);
+  ellenoriz(kv.k1 && kv.k1.kezben && kv.k1.kezben.fo === 'fgy_long_bow' && !kv.k2, 'a kézváltás a karakterbe íródik', kv);
+  const kar = { felszereles: { targyak: [{ id: 'fgy_mace', db: 1, felszerelve: true }, { id: 'fgy_long_bow', db: 1 }, { id: 'pan_medium_shield', db: 1, felszerelve: true }, { id: 'pan_heavy_mail', db: 1, felszerelve: true }] } };
+  ellenoriz(C.kezKarakterbe(kar, kv.k1.kezben) && kar.felszereles.kezben.fo === 'fgy_long_bow'
+    && kar.felszereles.targyak.filter((t) => t.felszerelve).map((t) => t.id).join() === 'fgy_long_bow,pan_heavy_mail' && !C.kezKarakterbe(kar, kv.k1.kezben), 'beírás a karakterbe (másodszor már nem változik)', kar);
+  const vissza = C.visszavon(m, C.ujKulcs());
+  const kv2 = C.karakterValtozasok(m, vissza);
+  ellenoriz(kv2.k1 && kv2.k1.kezben.fo === 'fgy_mace', 'visszavonáskor a régi kéz íródik vissza', kv2);
+  const eldob = { tipus: 'kez', r: d, kezben: { fo: null, mellek: null, ket: false, viselt: ['pan_heavy_mail'] }, szoveg: 'Hosszú íj elejtése' };
+  m = M.muveletLepes(m, eldob, C.ujKulcs());
+  ellenoriz(C.resztvevo(m, d).cselekves.mellek === 1 && C.resztvevo(m, d).kezben.fo === null, 'elejtés: nem fogy cselekvés');
+  ellenoriz(C.sebzesSzamol({ osszeg: 10, pancelertek: 7, atuto: true, atuto_ellen: 'fel' }).vegso === 7 && C.sebzesSzamol({ osszeg: 10, pancelertek: 7, atuto: true }).vegso === 10
+    && C.sebzesSzamol({ osszeg: 10, pancelertek: 7, atuto: false, atuto_ellen: 'fel' }).vegso === 3, 'Páncélviselet Mester: átütő ellen a Páncélérték fele');
+}
+
 console.log(hibak ? `\n${hibak} hiba (${db} ellenőrzésből).` : `\nMind a ${db} ellenőrzés sikeres.`);
 process.exit(hibak ? 1 : 0);

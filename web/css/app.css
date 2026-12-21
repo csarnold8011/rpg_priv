@@ -1273,3 +1273,13 @@ a.kisgomb { text-decoration: none; }
   .kereso { max-height: none; border-radius: 0; }
   .kereso__muveletek { display: none; }
 }
+
+/* 8.2 Kézben fiók: két kézhely és a viselet, alatta a kézbe vehető tárgyak */
+.kezben__cim { font-family: var(--font-display); }
+.kezben__helyek { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: stretch; }
+.kezben__helyek .kezhely { flex: 1 1 160px; }
+.kezhely { display: flex; align-items: center; gap: var(--space-2); min-height: var(--touch-min); padding: 4px 4px 4px 12px;
+  border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--surface-raised); font-family: var(--font-sans); }
+.kezhely__cimke { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-muted); }
+.kezhely__nev { flex: 1; font-weight: 600; }
+.kezhely--viselet { background: var(--surface-sunken); border-style: dashed; }

@@ -47,7 +47,7 @@ function csataAdatEllenorzes_(adat, pillanatkepek) {
 }
 
 // A játékos karakterek Egészségének és Mágiapontjának visszaírása a karakter saját állapotába (zárolás alatt hívandó).
-// ertekek: { karakter id: egeszseg } vagy { karakter id: { egeszseg, magiapont? } }. Csak a csata résztvevőiként
+// ertekek: { karakter id: egeszseg } vagy { karakter id: { egeszseg, magiapont?, kezben? } }. Csak a csata résztvevőiként
 // szereplő karakterek írhatók.
 function csataKarakterek_(csata, ertekek, k, felh) {
   if (!ertekek || typeof ertekek !== 'object') return [];
@@ -66,7 +66,9 @@ function csataKarakterek_(csata, ertekek, k, felh) {
     // a régi szerkezetű (átvett) karakternél a felület az egeszseg.aktualis mezőből olvas
     const regiSzerk = !(Number(adat.sema) >= 1) && adat.egeszseg && typeof adat.egeszseg === 'object';
     const mpValt = mp !== null && Number(adat.allapot.magiapont) !== mp;
-    if (adat.allapot.egeszseg === uj && (!regiSzerk || Number(adat.egeszseg.aktualis) === uj) && !mpValt) return;
+    // 8.2: a csatában váltott kezek és viselet (CsataMotor_.kezKarakterbe)
+    const kezValt = !!e.kezben && CsataMotor_.kezKarakterbe(adat, e.kezben);
+    if (adat.allapot.egeszseg === uj && (!regiSzerk || Number(adat.egeszseg.aktualis) === uj) && !mpValt && !kezValt) return;
     adat.allapot.egeszseg = uj;
     if (mp !== null) adat.allapot.magiapont = mp;
     if (regiSzerk) adat.egeszseg.aktualis = uj;

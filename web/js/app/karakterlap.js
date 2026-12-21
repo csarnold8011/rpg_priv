@@ -24,6 +24,8 @@ import * as KJ from '../karakter/jutalmak.js';
 import { JutalmakPanel } from './karakter_jutalmak.js';
 import { KarakterPihenes } from './pihenes.js';
 import { FegyverKeziAblak } from './fegyverkezi.js';
+import { KezbenFiok } from './kezben.js';
+import * as KZ from '../karakter/kezek.js';
 
 const TUL_NEV = {
   tul_accuracy: 'Pontosság', tul_communication: 'Kommunikáció', tul_constitution: 'Szívósság', tul_dexterity: 'Ügyesség',
@@ -132,6 +134,7 @@ function JatekMod(p) {
     <div className="verem verem--nagy">
       <${Eroforrasok} ...${p}/>
       <${Tulajdonsagok} ...${p}/>
+      <${KezbenPanel} ...${p}/>
       <${Fegyverek} ...${p}/>
       ${lap.varazslatok.length || lap.arkanumok.length ? html`<${Varazslatok} ...${p}/>` : null}
     </div>
@@ -246,6 +249,18 @@ function Tulajdonsagok(p) {
   <//>`;
 }
 
+// 8.2: mi van a kezében és mit visel; a váltás a karakteren marad (a csatában ugyanez a fiók)
+function KezbenPanel({ lap, adat, ix, valtoztat }) {
+  const k = lap.kezben || { fo: null, mellek: null, nevek: {} };
+  if (!valtoztat) {
+    return html`<${K.Panel} title="Kézben"><p className="szoveg" style=${{ margin: 0 }}>${KZ.kezSzoveg(k, (id) => (k.nevek || {})[id] || id)}${lap.pancel ? ' · ' + lap.pancel.nev_hu : ''}</p><//>`;
+  }
+  return html`<${K.Panel} title="Kézben és viselet">
+    <${KezbenFiok} adat=${adat} lap=${lap} ix=${ix} cim=${null}
+      onValt=${(m) => valtoztat((a) => KZ.kezAlkalmaz(a, ix, m.kezben, m.pancel ? m.pancelId : undefined))}/>
+  <//>`;
+}
+
 function Fegyverek(p) {
   const { lap, adat, dm, valtoztat } = p;
   const [proba, setProba] = useState(null);
@@ -282,7 +297,7 @@ function Fegyverek(p) {
   return html`<${K.Panel} title="Fegyverek">
     <ul className="sorlista">${arkanSor}${felszerelt.map(sor)}</ul>
     ${tobbi.length ? html`<details className="lenyilo"><summary>Nincs a kezében (${tobbi.length})</summary><ul className="sorlista">${tobbi.map(sor)}</ul></details>` : null}
-    <p className="sugo kicsi" style=${{ margin: '8px 0 0' }}>Koppints egy fegyverre a támadópróbához. A kézben lévőket a Felszerelésnél állíthatod. Az ököl és a rögtönzött fegyver mindig kéznél van.${szerkesztheto ? ' A Módosítás gombbal a fegyver bármely értékét átírhatod.' : ''}</p>
+    <p className="sugo kicsi" style=${{ margin: '8px 0 0' }}>Koppints egy fegyverre a támadópróbához. A kézben lévőket a Kézben panelen váltod. Az ököl és a rögtönzött fegyver mindig kéznél van.${szerkesztheto ? ' A Módosítás gombbal a fegyver bármely értékét átírhatod.' : ''}</p>
     ${proba ? html`<${ProbaAblak} ...${p} kezdet=${proba} onBezar=${() => setProba(null)}/>` : null}
     ${szerk ? html`<${FegyverKeziAblak} fegyver=${szerk} kezi=${(adat.fegyver_kezi || {})[szerk.id] || null}
       hatokor="A módosítás a karakteren marad, minden csatában és próbánál ez számít."
@@ -507,7 +522,9 @@ function Felszereles({ adat, lap, ix, lapok, valtoztat, irhato }) {
   const f = adat.felszereles;
   const targyak = useMemo(() => leltarNezet(adat, lapok), [adat, lapok]);
   const jatek = f.jatek || [];
-  const viselheto = (t) => t.id.startsWith('pan_') || t.id.startsWith('fgy_');
+  // 8.2: a fegyver és a pajzs a Kézben panelen, itt csak a páncél vehető fel (egyszerre egy)
+  const kezben = [(lap.kezben || {}).fo, (lap.kezben || {}).mellek];
+  const viselheto = (t) => t.id.startsWith('pan_') && KZ.targyFajta(ix, t.id) === 'pancel';
   // −1 és +1 a soron (7.1): ha több darab van, csomagos vagy saját tárgynál (a mágikus egyedi tárgynál nem);
   // az egyetlen darabot a „…” menü fogyasztja, újabbat a Tárgy hozzáadása ad
   const leptetheto = (t) => !String(t.id).includes('~') && (t.db > 1 || t.csomag > 1 || String(t.id).startsWith('sajat:'));
@@ -529,9 +546,10 @@ function Felszereles({ adat, lap, ix, lapok, valtoztat, irhato }) {
             <button type="button" aria-label=${sorNev(t) + ': még egy'} onClick=${() => valtoztat((a) => L.targyHozzaad(a, lapok, t.nev && String(t.id).startsWith('sajat:') ? { id: t.id, nev: t.nev } : { id: t.id }, 1))}>+</button>
           </span>` : null}
           ${viselheto(t) ? html`<button type="button" className="csip csip--kicsi" aria-pressed=${!!t.felszerelve}
-            onClick=${() => valtoztat((a) => { const x = a.felszereles.targyak.find((y) => y.id === t.id); if (x) x.felszerelve = !x.felszerelve; })}>${t.felszerelve ? '✓ Rajta' : 'Felvesz'}</button>` : null}
+            onClick=${() => valtoztat((a) => KZ.kezAlkalmaz(a, ix, KZ.kezNorm(a, ix), t.felszerelve ? null : t.id))}>${t.felszerelve ? '✓ Rajta' : 'Felvesz'}</button>`
+            : kezben.includes(t.id) ? html`<span className="halvany kicsi">kézben</span>` : null}
           <button type="button" className="sorgomb" onClick=${() => setElvesz(t)} aria-label=${targyNev(ix, t) + ': eladás vagy elvesztés'}>…</button>
-        </span>` : (t.felszerelve ? html`<span className="halvany kicsi">rajta</span>` : null)}
+        </span>` : (kezben.includes(t.id) ? html`<span className="halvany kicsi">kézben</span>` : t.felszerelve && viselheto(t) ? html`<span className="halvany kicsi">rajta</span>` : null)}
       </li>`)}</ul>
       ${!targyak.length ? html`<p className="halvany">Nincs felszerelés.</p>` : null}
       ${jatek.length ? html`<details className="lenyilo"><summary>Játék közbeni tételek (${jatek.length})</summary>

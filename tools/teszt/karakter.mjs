@@ -194,7 +194,7 @@ lap = karakterSzamol(z, LAPOK);
 ellenoriz(lap.pancel.buntetes === 0 && lap.sebesseg.ertek === 11 && lap.pancel.ugyesseg_buntetes === 0, 'zsivány bőrpáncélban: nincs büntetés (Zsiványpáncél)', lap.pancel);
 z.felszereles.targyak = [{ id: 'pan_heavy_mail', felszerelve: true }, { id: 'pan_medium_shield', felszerelve: true }];
 lap = karakterSzamol(z, LAPOK);
-ellenoriz(lap.pancel.buntetes === 3 && lap.pancel.ugyesseg_buntetes === 3 && lap.vedekezes.ertek === 12, 'zsivány sodronyban: büntetés 3; pajzs talentum nélkül csak +1 Védekezés', { pancel: lap.pancel, ved: lap.vedekezes.ertek });
+ellenoriz(lap.pancel.buntetes === 3 && lap.pancel.ugyesseg_buntetes === 3 && lap.vedekezes.ertek === 9, 'zsivány sodronyban: büntetés 3, képzetlenül a Védekezésből is (8.2); pajzs talentum nélkül csak +1 Védekezés', { pancel: lap.pancel, ved: lap.vedekezes.ertek });
 
 // ---------- Import 08: különleges faji előnyök, specializációk, kezdő felszerelés ----------
 const dr = nicole();

@@ -191,6 +191,7 @@ export function karakterNezet(adat, lapok, opciok = {}) {
   // Nem kerül Mágiapontba. Erős lövés (10. szint): 2 MP-ért +1d6 (a támadás ablakában kapcsoló). Varázslövés (6. szint):
   // 3 Mutatványponttal a találat után varázslat (a támadás ablaka emlékeztet rá).
   const kep = (en) => (lap.kepessegek || []).some((k) => k.nev_en === en);
+  const arkanVan = ((adat && adat.felszereles && adat.felszereles.targyak) || []).some((t) => t && /arcane_device/.test(String(t.id)));
   if (kep('Arcane Blast')) {
     const fokId = lap.fokuszok && lap.fokuszok.fok_accuracy_arcane_blast ? 'fok_accuracy_arcane_blast' : null;
     const pontossag = lap.tulajdonsagok.tul_accuracy ? lap.tulajdonsagok.tul_accuracy.ertek : 0;
@@ -199,7 +200,8 @@ export function karakterNezet(adat, lapok, opciok = {}) {
       kulcs: ARKANLOVES, nev_hu: 'Arkánlövés', nev_en: 'Arcane Blast', tulajdonsag: 'tul_accuracy', fokusz: fokId,
       tamadas: pontossag + (fokId ? lap.fokuszok[fokId].bonusz : 0), sebzes: sebzesSzoveg('1d6', akarat),
       hatotav: kep('Big Blast') ? '24 yard' : '16 yard', tavolsagi: true, ketkezes: false, atuto: false,
-      megjegyzes: 'Mágikus távolsági támadás, nem kerül Mágiapontba. Az arkán eszköznek a kezedben kell lennie.',
+      megjegyzes: 'Mágikus távolsági támadás, nem kerül Mágiapontba. Az arkán eszköznek a kezedben kell lennie.'
+        + (lap.kezben && !Object.values(lap.kezben.fajtak || {}).includes('arkan') && arkanVan ? ' Most nincs a kezedben.' : ''),
       fegyver: null, fegyvercsoport: null, termeszetes: false, beepitett: false, kezi: false, eredeti: null,
       arkan: true, eros_loves: kep('Power Blast'), varazsloves: kep('Spell Blast')
     });
@@ -214,7 +216,8 @@ export function karakterNezet(adat, lapok, opciok = {}) {
     magiapont: lap.magiapont ? { ertek: lap.magiapont.ertek, aktualis: lap.magiapont.aktualis } : null,
     varazsero: null,
     vedekezes: { ertek: lap.vedekezes.ertek, megjegyzes: '' },
-    pancelertek: { ertek: lap.pancelertek.ertek, atuto_ellen: false, megjegyzes: '' },
+    pancelertek: { ertek: lap.pancelertek.ertek, atuto_ellen: lap.atuto_ellen || false, megjegyzes: lap.atuto_ellen === 'fel' ? 'Átütő sebzés ellen a fele (Páncélviselet Mester).' : '' },
+    kezben: lap.kezben || null,
     pancel: lap.pancel,
     tamadasok,
     kepessegek: (lap.kepessegek || []).map((k) => ({ nev_hu: k.nev_hu, nev_en: k.nev_en, tipus: k.tipus, leiras: k.leiras, eredet: k.eredet })),

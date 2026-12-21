@@ -679,6 +679,13 @@ v = jl({ tipus: 'kovetkezo', r: 'p_morg' }, bencT3);
 ellenoriz(v.ok && v.csata.adat.soron === 'p_kap', 'a játékos befejezi a körét, a következő jön');
 v = jl({ tipus: 'visszavonas' }, bencT3);
 ellenoriz(v.ok && v.csata.adat.soron === 'p_morg', 'a játékos visszavonja a saját utolsó lépését', v);
+// 8.2: kézváltás a játékos lépéseként, a karakterbe íródik
+ellenoriz(jl({ tipus: 'kez', r: 'p_morg', kezben: { fo: 'fgy_dagger', mellek: null, viselt: ['fgy_dagger'] }, pancel: true, szoveg: 'x' }, bencT3).hiba === 'hibas_lepes', 'páncélt a játékos csatában nem cserélhet');
+ellenoriz(jl({ tipus: 'kez', r: 'p_morg', kezben: { fo: 'fgy_dagger', mellek: 'fel_torch', viselt: ['fgy_dagger', 'fel_torch'] }, szoveg: 'Tőr és fáklya elő' }, bencT3).hiba === 'hibas_lepes', 'elővétel elfogyott cselekvéssel nem megy');
+v = jl({ tipus: 'kez', r: 'p_morg', kezben: { fo: null, mellek: null, viselt: [] }, szoveg: 'Mindent elejt' }, bencT3);
+const morgKez = hivas('character.get', { id: morg.id }, dm2).karakter.adat.felszereles;
+ellenoriz(v.ok && morgKez && morgKez.kezben && morgKez.kezben.fo === null && morgKez.kezben.mellek === null, 'az elejtés (szabad) a karakter felszerelésébe íródik; a csatabeli kézváltás a karakter felszerelésébe íródik', { v, morgKez });
+teljes = hivas('state.get', { kampany_id: kampany.id }, dm2).csatak.find(c => c.id === jcs.id);
 v = hivas('combat.close', { id: jcs.id, adat: teljes.adat }, dm2);
 const kapUtana = hivas('npc.get', { id: kapitany.id }, dm2).njk;
 ellenoriz(v.ok && JSON.stringify(v.njkk) === JSON.stringify([kapitany.id]) && kapUtana.adat.allapot.egeszseg === 4 && kapUtana.adat.szereplesek.some(s => s.csata_id === jcs.id), 'lezárás: az NJK Egészsége és szereplése visszaíródik', kapUtana.adat);

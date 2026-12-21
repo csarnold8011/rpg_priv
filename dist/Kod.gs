@@ -1085,9 +1085,14 @@ function sebzesNyers(kif, kockak = [], extra = []) {
 
 // A tényleges sebzés: a dobás és a bónuszok összege, a Páncélérték levonásával (átütő sebzésnél nem, kivéve az
 // átütő ellen is védő lényt; Páncéltörés: fél Páncélérték, lefelé kerekítve). Soha nem negatív.
+// Az átütő sebzés elleni páncél jelzője: true, 'fel' vagy false.
+const atutoEllen = (x) => (x === 'fel' ? 'fel' : !!x);
+
 function sebzesSzamol({ osszeg, pancelertek = 0, atuto = false, atuto_ellen = false, fel_pancel = false }) {
   let pe = Math.max(0, szam(pancelertek));
+  // atuto_ellen: true (a páncél az átütő ellen is véd) vagy 'fel' (Páncélviselet Mester: a fele)
   if (atuto && !atuto_ellen) pe = 0;
+  else if (atuto && atuto_ellen === 'fel') pe = Math.floor(pe / 2);
   if (fel_pancel) pe = Math.floor(pe / 2);
   const nyers = Math.max(0, szam(osszeg));
   return { nyers, pancel: pe, vegso: Math.max(0, nyers - pe) };
@@ -1700,6 +1705,44 @@ function magiapontBeallitas(cs, id, ertek) {
 
 // A lépés során megváltozott karakter-értékek (a háttér ezeket a karakter állapotába írja):
 // { [karakter id]: { egeszseg, magiapont? } }.
+// ---------------- Kezek és viselet (8.2) ----------------
+// A karakter résztvevőn: kezben: { fo, mellek, ket (kétkezes tárgy), viselt: [tárgy id] } (a felszerelt jelet kapó tárgyak: a kézben lévők és
+// a viselt páncél). A csata ezt írja vissza a karakterbe (karakterValtozasok, kezKarakterbe); a nézet ebből számol.
+const kezDarabok = (k) => {
+  const m = {};
+  if (!k) return m;
+  (k.ket ? [k.fo] : [k.fo, k.mellek]).filter(Boolean).forEach((x) => { m[x] = (m[x] || 0) + 1; });
+  return m;
+};
+// Elővétel vagy felvétel: Előkészítés (mellék cselekvés); csak elejtés vagy eltevés: szabad.
+function kezValtasFajta(elotte, utana) {
+  const regi = kezDarabok(elotte);
+  const uj = kezDarabok(utana);
+  return Object.keys(uj).some((x) => uj[x] > (regi[x] || 0)) ? 'mellek' : 'szabad';
+}
+function kezNormal(k) {
+  if (!k || typeof k !== 'object') return null;
+  const id = (x) => (x ? String(x).slice(0, 120) : null);
+  return { fo: id(k.fo), mellek: id(k.mellek), ket: !!k.ket && !!k.fo && k.fo === k.mellek, viselt: Array.isArray(k.viselt) ? k.viselt.slice(0, 6).map((x) => String(x).slice(0, 120)) : [] };
+}
+function kezBeallitas(cs, id, kezben) {
+  const r = resztvevo(cs, id);
+  if (!r) return cs;
+  r.kezben = kezNormal(kezben);
+  return cs;
+}
+// A kezek beírása a karakter adatába (helyben). Igazat ad, ha változott.
+function kezKarakterbe(adat, kezben) {
+  const k = kezNormal(kezben);
+  if (!k || !adat) return false;
+  adat.felszereles = adat.felszereles && typeof adat.felszereles === 'object' ? adat.felszereles : {};
+  const f = adat.felszereles;
+  const elotte = JSON.stringify([f.kezben || null, (f.targyak || []).map((t) => !!(t && t.felszerelve))]);
+  f.kezben = { fo: k.fo, mellek: k.mellek };
+  (f.targyak || []).forEach((t) => { if (t && t.id) t.felszerelve = k.viselt.indexOf(t.id) >= 0; });
+  return JSON.stringify([f.kezben, (f.targyak || []).map((t) => !!(t && t.felszerelve))]) !== elotte;
+}
+
 function karakterValtozasok(elotte, utana) {
   const ki = {};
   (utana.resztvevok || []).forEach((r) => {
@@ -1708,6 +1751,11 @@ function karakterValtozasok(elotte, utana) {
     const mpValt = r.magiapont !== null && r.magiapont !== undefined && (!v || v.magiapont !== r.magiapont);
     if (!v || v.egeszseg !== r.egeszseg || mpValt) {
       ki[r.forras.id] = { egeszseg: r.egeszseg };
+      if (r.magiapont !== null && r.magiapont !== undefined) ki[r.forras.id].magiapont = r.magiapont;
+    }
+    // 8.2: a csatában váltott kezek és viselet (a visszavonás is visszaíródik)
+    if (r.kezben && v && JSON.stringify(v.kezben || null) !== JSON.stringify(r.kezben)) {
+      ki[r.forras.id] = Object.assign(ki[r.forras.id] || { egeszseg: r.egeszseg }, { kezben: r.kezben });
       if (r.magiapont !== null && r.magiapont !== undefined) ki[r.forras.id].magiapont = r.magiapont;
     }
   });
@@ -1739,7 +1787,7 @@ function kovetkezoNev(cs) {
   return r ? (proba.kor > cs.kor ? `${r.nev} (új kör)` : r.nev) : '';
 }
 
-return { MAX_NAPLO, MAX_VISSZAVONAS, KEZDEMENYEZES_FOKUSZ, GYOGYITAS_FOKUSZ, GYOGYITAS_CELERTEK, ujKulcs, ALLAPOT_NEV, FELTETELEK, CSELEKVESEK, cselekvesAdat, mutatvanyHatasok, sebzesKifejezes, sebzesNyers, sebzesSzamol, csataOsszecsapasbol, resztvevo, lepes, visszavonhato, utolsoLepes, visszavon, kezdemenyezesHianyzik, kezdemenyezesBeallitas, sorrendSzamol, athelyezes, csataKezdes, kovetkezo, sorrendElere, cselekvesEngedett, cselekvesRogzites, cselekvesFeloldas, cselekvesSzoveg, hatasHozzaadas, probaBonuszok, probaBonuszFogyasztas, vanFeltetel, hatasOsszeg, vedekezes, tamadasModositok, tamadasUtan, egeszsegBeallitas, sebzesAlkalmazas, gyogyitas, allapotBeallitas, sebzesOsztasTerv, sebzesOsztas, sebzesOsztasSzoveg, felreAllitas, visszaHozas, fontosBeallitas, feltetelHozzaadas, feltetelTorles, belepes, resztvevoHozzaadas, resztvevoTorles, oldalValtas, karakterekFrissitese, ertekekBeallitas, fegyverKeziBeallitas, tamadasCsatara, magiapontBeallitas, karakterValtozasok, csataOsszegzes, kovetkezoNev };
+return { MAX_NAPLO, MAX_VISSZAVONAS, KEZDEMENYEZES_FOKUSZ, GYOGYITAS_FOKUSZ, GYOGYITAS_CELERTEK, ujKulcs, ALLAPOT_NEV, FELTETELEK, CSELEKVESEK, cselekvesAdat, mutatvanyHatasok, sebzesKifejezes, sebzesNyers, atutoEllen, sebzesSzamol, csataOsszecsapasbol, resztvevo, lepes, visszavonhato, utolsoLepes, visszavon, kezdemenyezesHianyzik, kezdemenyezesBeallitas, sorrendSzamol, athelyezes, csataKezdes, kovetkezo, sorrendElere, cselekvesEngedett, cselekvesRogzites, cselekvesFeloldas, cselekvesSzoveg, hatasHozzaadas, probaBonuszok, probaBonuszFogyasztas, vanFeltetel, hatasOsszeg, vedekezes, tamadasModositok, tamadasUtan, egeszsegBeallitas, sebzesAlkalmazas, gyogyitas, allapotBeallitas, sebzesOsztasTerv, sebzesOsztas, sebzesOsztasSzoveg, felreAllitas, visszaHozas, fontosBeallitas, feltetelHozzaadas, feltetelTorles, belepes, resztvevoHozzaadas, resztvevoTorles, oldalValtas, karakterekFrissitese, ertekekBeallitas, fegyverKeziBeallitas, tamadasCsatara, magiapontBeallitas, kezValtasFajta, kezNormal, kezBeallitas, kezKarakterbe, karakterValtozasok, csataOsszegzes, kovetkezoNev };
 })();
 
 // ----- web/js/jatek/csatamuvelet.js -----
@@ -1765,6 +1813,9 @@ const _m_csatamuvelet = (function () {
 //   celpont_proba  { proba_id, osszeg, kockak, kezi }
 //   mutatvany_proba { proba_id, fel: 'tamado' | 'cel', osszeg, sarkany, tul, kockak, kezi }
 // A támadás és a varázslat mutatvany_probak mezője: [{ mutatvany, nev }] a próbát kérő mutatványok (MUTATVANY_PROBAK).
+//   kez            { kezben: { fo, mellek, ket, viselt }, elotte?: { fo, mellek, ket } (ha a résztvevőn még nincs kezben),
+//                  pancel: bool (a páncél is változott, csak a DM), szoveg }  (8.2: kezek és
+//                  viselet; elővétel Előkészítés, mellék cselekvés, elejtés szabad; a karakterbe íródik)
 //   visszavonas    {} (a játékos csak a saját utolsó lépését vonhatja vissza)
 // A függő próbák a csata `fuggo` listájában. A varázslat célpontjáé: { id, varazslo, varazslo_nev, varazslat, cel, cel_nev,
 //   tul, fokuszok, proba_nev, celertek, teljes, csokkentett, atuto, kor }; a célpont irányítója (és a DM) dobja.
@@ -1783,7 +1834,7 @@ const reszletekBol = (e) => {
 let szamlalo = 0;
 const ujId = (elotag) => { szamlalo = (szamlalo + 1) % 1000; return `${elotag}_${Date.now().toString(36).slice(-4)}${Math.random().toString(36).slice(2, 5)}${szamlalo}`; };
 
-const MUVELET_TIPUSOK = ['kezdemenyezes', 'cselekves', 'kovetkezo', 'tamadas', 'gyogyitas', 'varazslat', 'celpont_proba', 'mutatvany_proba', 'visszavonas'];
+const MUVELET_TIPUSOK = ['kezdemenyezes', 'cselekves', 'kovetkezo', 'tamadas', 'gyogyitas', 'varazslat', 'celpont_proba', 'mutatvany_proba', 'kez', 'visszavonas'];
 const ismeretlenHp = (r) => !r || r.egeszseg === null || r.egeszseg === undefined;
 
 // ---------------- Varázslatok ----------------
@@ -1931,7 +1982,7 @@ function celVedekezes(cel) {
   return C.vedekezes(cel, cel.ertekek.vedekezes);
 }
 const celPancel = (cel, m) => (cel && cel.ertekek && Number.isFinite(Number(cel.ertekek.pancelertek)) ? Number(cel.ertekek.pancelertek) : szam(m && m.pancel));
-const celAtutoEllen = (cel) => !!(cel && cel.ertekek && cel.ertekek.atuto_ellen);
+const celAtutoEllen = (cel) => C.atutoEllen(cel && cel.ertekek && cel.ertekek.atuto_ellen);
 
 // Sebzés alkalmazása; a játékos szűrt nézetében az ismeretlen Egészségű célpontot nem érinti (azt a háttér számolja).
 function sebez(x, id, v) {
@@ -1995,6 +2046,12 @@ function muveletLeiras(cs, m) {
       return `${ki}: ${a ? a.nev : m.kulcs}${plusz}`;
     }
     case 'kovetkezo': return `${nevE(cs, cs.soron) || ki} köre véget ért`;
+    case 'kez': {
+      const rr = C.resztvevo(cs, m.r);
+      const fajta = C.kezValtasFajta((rr && rr.kezben) || m.elotte, m.kezben);
+      const sz = String(m.szoveg || '').trim().slice(0, 140) || 'kézváltás';
+      return `${ki}: ${sz}${fajta === 'mellek' ? ' (Előkészítés)' : ''}`;
+    }
     case 'tamadas': {
       const e = tamadasEredmeny(cs, m);
       const mut = mutatvanySor(m);
@@ -2047,6 +2104,13 @@ function muveletAlkalmazas(x, m) {
       return x;
     }
     case 'kovetkezo': return C.kovetkezo(x);
+    case 'kez': {
+      const fajta = C.kezValtasFajta((r && r.kezben) || m.elotte, m.kezben);
+      // a DM csatán kívüli körben is válthat; ilyenkor nem fogy cselekvés
+      if (fajta === 'mellek' && (!x.soron || x.soron === m.r)) C.cselekvesRogzites(x, m.r, 'mellek', 'Előkészítés');
+      if (fajta === 'mellek' && r && C.vanFeltetel(r, 'lefegyverezve')) r.feltetelek = r.feltetelek.filter((f) => f.kulcs !== 'lefegyverezve');
+      return C.kezBeallitas(x, m.r, m.kezben);
+    }
     case 'tamadas': {
       const e = tamadasEredmeny(x, m);
       const a = C.cselekvesAdat(m.cselekves) || C.cselekvesAdat('tamadas');
@@ -2177,11 +2241,19 @@ function muveletEllenorzes(cs, m, { iranyitott = [], dm = false, szerzo = '' } =
     if (cs.allapot !== 'kezdemenyezes') return 'A kezdeményezést már lezárták; a DM rendezi.';
     return null;
   }
+  if (m.tipus === 'kez') {
+    if (!m.kezben || typeof m.kezben !== 'object') return 'Hiányzik, mi legyen a kézben.';
+    if (m.pancel) return 'Páncélt csatában a DM engedélyével, a DM vesz fel vagy le.';
+    if (r.forras.tipus !== 'karakter') return 'Csak karakter válthat fegyvert itt.';
+    // elejtés és eltevés bármikor szabad, elővétel csak a saját körödben, mellék cselekvésként
+    if (C.kezValtasFajta(r.kezben || m.elotte, m.kezben) === 'szabad') return null;
+  }
   if (cs.allapot !== 'fut') return 'A csata még nem indult el.';
   if (cs.soron !== r.id) return 'Nem te következel.';
   if (m.tipus === 'kovetkezo') return null;
   if (r.allapot !== 'aktiv') return 'Ez a résztvevő most nem cselekedhet.';
   const fajta = m.tipus === 'cselekves' ? (m.szabad ? (m.szabad.fajta || 'mellek') : ((C.cselekvesAdat(m.kulcs) || {}).fajta || 'fo'))
+    : m.tipus === 'kez' ? C.kezValtasFajta(r.kezben || m.elotte, m.kezben)
     : m.tipus === 'varazslat' ? (m.fajta || 'fo') : m.tipus === 'tamadas' ? ((C.cselekvesAdat(m.cselekves) || { fajta: 'fo' }).fajta) : 'fo';
   if (m.tipus === 'cselekves' && !m.szabad && !C.cselekvesAdat(m.kulcs)) return 'Ismeretlen cselekvés.';
   if (m.tipus === 'cselekves' && m.kulcs === 'futas' && C.vanFeltetel(r, 'fekszik')) return 'Fekve nem lehet futni: előbb Mozgással felállni.';
@@ -2226,7 +2298,7 @@ function jatekosNezet(cs, { beallitas = {}, iranyitott = [], szerzo = '' } = {})
       o.egeszseg_max = null;
       o.magiapont = null;
       o.haldoklas_kor = null;
-      o.ertekek = r.ertekek ? { vedekezes: r.ertekek.vedekezes, pancelertek: r.ertekek.pancelertek, atuto_ellen: !!r.ertekek.atuto_ellen } : null;
+      o.ertekek = r.ertekek ? { vedekezes: r.ertekek.vedekezes, pancelertek: r.ertekek.pancelertek, atuto_ellen: C.atutoEllen(r.ertekek.atuto_ellen) } : null;
     }
     return o;
   });
@@ -3898,7 +3970,7 @@ function csataAdatEllenorzes_(adat, pillanatkepek) {
 }
 
 // A játékos karakterek Egészségének és Mágiapontjának visszaírása a karakter saját állapotába (zárolás alatt hívandó).
-// ertekek: { karakter id: egeszseg } vagy { karakter id: { egeszseg, magiapont? } }. Csak a csata résztvevőiként
+// ertekek: { karakter id: egeszseg } vagy { karakter id: { egeszseg, magiapont?, kezben? } }. Csak a csata résztvevőiként
 // szereplő karakterek írhatók.
 function csataKarakterek_(csata, ertekek, k, felh) {
   if (!ertekek || typeof ertekek !== 'object') return [];
@@ -3917,7 +3989,9 @@ function csataKarakterek_(csata, ertekek, k, felh) {
     // a régi szerkezetű (átvett) karakternél a felület az egeszseg.aktualis mezőből olvas
     const regiSzerk = !(Number(adat.sema) >= 1) && adat.egeszseg && typeof adat.egeszseg === 'object';
     const mpValt = mp !== null && Number(adat.allapot.magiapont) !== mp;
-    if (adat.allapot.egeszseg === uj && (!regiSzerk || Number(adat.egeszseg.aktualis) === uj) && !mpValt) return;
+    // 8.2: a csatában váltott kezek és viselet (CsataMotor_.kezKarakterbe)
+    const kezValt = !!e.kezben && CsataMotor_.kezKarakterbe(adat, e.kezben);
+    if (adat.allapot.egeszseg === uj && (!regiSzerk || Number(adat.egeszseg.aktualis) === uj) && !mpValt && !kezValt) return;
     adat.allapot.egeszseg = uj;
     if (mp !== null) adat.allapot.magiapont = mp;
     if (regiSzerk) adat.egeszseg.aktualis = uj;
