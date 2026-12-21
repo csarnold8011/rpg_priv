@@ -15,7 +15,7 @@
 //   gyogyitas      { cel, mennyi }
 //   varazslat      { varazslat: { id, nev }, fajta, mp, siker, osszeg, celok: [id], proba: { tul, fokuszok, celertek, nev } | null,
 //                    sebzes: { teljes, csokkentett, atuto } | null, gyogyitas, extra: { cel, sebzes } | null,
-//                    hatasok: { vedopajzs }, mutatvanyok: [név], mutatvany_mp }
+//                    hatasok: { vedopajzs }, hatas_terv?: varazsHatasTerv eredménye (8.5), mutatvanyok: [név], mutatvany_mp }
 //   celpont_proba  { proba_id, osszeg, kockak, kezi }
 //   mutatvany_proba { proba_id, fel: 'tamado' | 'cel', osszeg, sarkany, tul, kockak, kezi }
 // A támadás és a varázslat mutatvany_probak mezője: [{ mutatvany, nev }] a próbát kérő mutatványok (MUTATVANY_PROBAK).
@@ -79,7 +79,8 @@ export function varazslatAdat(elem, { akarat = 0 } = {}) {
     csokkentett_szoveg: r.sebzes_ellenallaskor || '',
     atuto: !!r.atuto,
     gyogyitas: gyMp ? null : varazslatKifejezes(gy.replace(/\s/g, ''), akarat), gyogyitas_mp: gyMp, gyogyitas_szoveg: gy,
-    terulet: r.terulet || '', hatotav: r.hatotav_yard || null, leiras: elem.leiras_hu || ''
+    terulet: r.terulet || '', hatotav: r.hatotav_yard || null, leiras: elem.leiras_hu || '',
+    gepi: r.gepi && typeof r.gepi === 'object' ? r.gepi : null // 8.5: tartós hatások (Import 18)
   };
 }
 
@@ -88,6 +89,64 @@ export function varazslatGyogyitasKocka(v, mp) {
   if (!v) return null;
   if (v.gyogyitas_mp) return { kocka: Math.max(0, Math.round(szam(mp))), plusz: 0 };
   return v.gyogyitas;
+}
+
+// 8.5: a varázslat gépi hatásai (`reszletek.gepi`). A szabályadat alakja:
+//   { hatasok: [{ cel, ertek, lejar, korok?, kire: 'cel' | 'varazslo', tul?, fokusz?, felt?, nev? }],
+//     kudarc: { feltetelek: [{ kulcs, korok? }], hatasok: [...] } }
+// Az `ertek` és a `korok` lehet szám vagy 'akarat' (a varázsló Akaraterője). A `hatasok` a sikeres varázslat után a
+// célpontokra (vagy a varázslóra) kerülnek; a `kudarc` akkor, ha a célpont a próbán nem áll ellen.
+// Visszaad: { siker: [hatás], kudarc: { feltetelek, hatasok } | null } a számok feloldva, vagy null.
+export function varazsHatasTerv(v, { akarat = 0 } = {}) {
+  const g = v && v.gepi;
+  if (!g) return null;
+  const ert = (x) => (x === 'akarat' ? Math.round(szam(akarat)) : szam(x));
+  const hat = (h) => ({
+    nev: h.nev || '', cel: h.cel, ertek: ert(h.ertek), lejar: h.lejar || 'csata', korok: h.korok === undefined ? undefined : Math.max(1, ert(h.korok)),
+    kire: h.kire === 'varazslo' ? 'varazslo' : 'cel', tul: h.tul || undefined, fokusz: h.fokusz || undefined, felt: h.felt || undefined
+  });
+  const jo = (h) => !!C.hatasCelAdat(h.cel) && h.ertek !== 0;
+  const siker = (g.hatasok || []).map(hat).filter(jo);
+  const k = g.kudarc || null;
+  const kudarc = k ? {
+    feltetelek: (k.feltetelek || []).filter((f) => f && f.kulcs).map((f) => ({ kulcs: f.kulcs, nev: f.nev || '', korok: f.korok === undefined ? 0 : Math.max(f.korok === 'akarat' ? 1 : 0, ert(f.korok)) })),
+    hatasok: (k.hatasok || []).map(hat).filter(jo)
+  } : null;
+  const kudarcVan = kudarc && (kudarc.feltetelek.length || kudarc.hatasok.length);
+  if (!siker.length && !kudarcVan) return null;
+  return { siker, kudarc: kudarcVan ? kudarc : null };
+}
+const elojelSzam = (n) => (n > 0 ? `+${n}` : `−${Math.abs(n)}`);
+const idoSzoveg = (h) => {
+  const i = C.HATAS_IDOTARTAMOK.find((x) => x.kulcs === h.lejar);
+  return h.lejar === 'n_kor' ? `${szam(h.korok, 1)} körig` : (i ? i.nev.toLowerCase() : '');
+};
+// Egy gépi hatás rövid szövege a felületnek és a naplónak: „+1 Védekezés (a csata végéig)”.
+export function varazsHatasSzoveg(h) {
+  const c = C.hatasCelAdat(h.cel);
+  return `${elojelSzam(h.ertek)} ${c ? c.nev : h.cel} (${idoSzoveg(h)})`;
+}
+export function varazsKudarcSzoveg(k) {
+  if (!k) return '';
+  return (k.feltetelek || []).map((f) => `${(C.FELTETELEK.find((x) => x.kulcs === f.kulcs) || { nev: f.nev || f.kulcs }).nev}${f.korok ? ` (${f.korok} kör)` : ''}`)
+    .concat((k.hatasok || []).map(varazsHatasSzoveg)).join(', ');
+}
+// A hatások felvétele: a sikeres varázslat hatásai a célpontokra vagy a varázslóra.
+function varazsHatasFelvetel(x, m, celok, nev) {
+  const terv = m.hatas_terv;
+  if (!terv) return;
+  (terv.siker || []).forEach((h) => {
+    (h.kire === 'varazslo' ? [m.r] : celok).forEach((id) => C.hatasHozzaadas(x, id, {
+      nev: h.nev || nev, cel: h.cel, ertek: h.ertek, lejar: h.lejar, korok: h.korok, forras: nev, tul: h.tul, fokusz: h.fokusz, felt: h.felt }));
+  });
+}
+// Ha a célpont nem állt ellen: a kudarc feltételei és hatásai.
+function varazsKudarcFelvetel(x, f) {
+  const k = f.kudarc;
+  if (!k) return;
+  (k.feltetelek || []).forEach((c) => C.feltetelHozzaadas(x, f.cel, { kulcs: c.kulcs, nev: c.nev || undefined, korok: c.korok || 0 }));
+  (k.hatasok || []).forEach((h) => C.hatasHozzaadas(x, f.cel, {
+    nev: h.nev || f.varazslat, cel: h.cel, ertek: h.ertek, lejar: h.lejar, korok: h.korok, forras: f.varazslat, tul: h.tul, fokusz: h.fokusz, felt: h.felt }));
 }
 
 // A varázslati mutatványok gépi hatása (azonosító szerint): Erőteljes varázslás (+1 Varázserő pontonként, legfeljebb +3),
@@ -278,13 +337,13 @@ export function muveletLeiras(cs, m) {
       if (!m.siker) return `${ki}: ${v} nem sikerült (${szam(m.mp)} MP)`;
       const celok = (m.celok || []).map((id) => nevE(cs, id)).join(', ');
       const mut = mutatvanySor(m);
-      return `${ki}: ${v}${celok ? ' → ' + celok : ''}, ${szam(m.mp)} MP${m.proba && (m.celok || []).length ? ', a célpont próbája következik' : ''}${mut}`;
+      return `${ki}: ${v}${celok ? ' → ' + celok : ''}, ${szam(m.mp)} MP${m.proba && (m.celok || []).length ? ', a célpont próbája következik' : ''}${m.hatas_terv && (m.hatas_terv.siker || []).length ? ' · hatás: ' + m.hatas_terv.siker.map(varazsHatasSzoveg).join(', ') : ''}${mut}`;
     }
     case 'celpont_proba': {
       const f = ((cs.fuggo) || []).find((x) => x.id === m.proba_id);
       if (!f) return 'Célpont próbája';
       const e = celpontProbaEredmeny(cs, f, m.osszeg);
-      return `${f.cel_nev}: ${f.varazslat} ellen ${e.siker ? 'ellenállt' : 'nem állt ellen'} (${szam(m.osszeg)} vs ${f.celertek})${e.van_sebzes ? `, ${e.sebzes} sebzés` : ''}`;
+      return `${f.cel_nev}: ${f.varazslat} ellen ${e.siker ? 'ellenállt' : 'nem állt ellen'} (${szam(m.osszeg)} vs ${f.celertek})${e.van_sebzes ? `, ${e.sebzes} sebzés` : ''}${!e.siker && f.kudarc ? ' · ' + varazsKudarcSzoveg(f.kudarc) : ''}`;
     }
     case 'mutatvany_proba': {
       const f = ((cs.fuggo) || []).find((x) => x.id === m.proba_id);
@@ -361,6 +420,7 @@ export function muveletAlkalmazas(x, m) {
       if (h.felelmetes) C.hatasHozzaadas(x, m.r, { nev: FELELMETES, cel: 'felelmetes', ertek: szam(h.felelmetes), lejar: 'sajat' });
       mutatvanyFuggok(x, m.mutatvany_probak, m.r, (m.celok || [])[0]);
       const celok = (m.celok || []).filter((id) => C.resztvevo(x, id));
+      varazsHatasFelvetel(x, m, celok, nev); // 8.5
       if (szam(m.gyogyitas) > 0) celok.forEach((id) => gyogyit(x, id, szam(m.gyogyitas)));
       const extra = (id) => (m.extra && m.extra.cel === id ? szam(m.extra.sebzes) : 0);
       if (m.proba) {
@@ -372,7 +432,8 @@ export function muveletAlkalmazas(x, m) {
             tul: m.proba.tul, fokuszok: m.proba.fokuszok || [], proba_nev: m.proba.nev || '', celertek: szam(m.proba.celertek, 10),
             teljes: s ? szam(s.teljes) + extra(id) : null,
             csokkentett: s && s.csokkentett !== null && s.csokkentett !== undefined ? szam(s.csokkentett) + (szam(s.csokkentett) > 0 ? extra(id) : 0) : null,
-            atuto: !!(s && s.atuto), kor: x.kor
+            atuto: !!(s && s.atuto), kor: x.kor,
+            kudarc: m.hatas_terv && m.hatas_terv.kudarc ? m.hatas_terv.kudarc : null // 8.5
           };
         }));
       } else if (m.sebzes) {
@@ -391,6 +452,7 @@ export function muveletAlkalmazas(x, m) {
       x.fuggo = x.fuggo.filter((y) => y.id !== f.id);
       C.probaBonuszFogyasztas(x, f.cel);
       if (e.sebzes) sebez(x, f.cel, e.sebzes);
+      if (!e.siker) varazsKudarcFelvetel(x, f); // 8.5
       return x;
     }
     case 'mutatvany_proba': {

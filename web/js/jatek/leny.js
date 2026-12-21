@@ -215,6 +215,7 @@ export function karakterNezet(adat, lapok, opciok = {}) {
     egeszseg: { ertek: lap.egeszseg.ertek, aktualis: lap.egeszseg.aktualis },
     magiapont: lap.magiapont ? { ertek: lap.magiapont.ertek, aktualis: lap.magiapont.aktualis } : null,
     varazsero: null,
+    terheles: lap.pancel && lap.pancel.terheles ? { ertek: lap.pancel.terheles, nev_hu: lap.pancel.nev_hu } : null, // 8.5
     vedekezes: { ertek: lap.vedekezes.ertek, megjegyzes: '' },
     pancelertek: { ertek: lap.pancelertek.ertek, atuto_ellen: lap.atuto_ellen || false, megjegyzes: lap.atuto_ellen === 'fel' ? 'Átütő sebzés ellen a fele (Páncélviselet Mester).' : '' },
     kezben: lap.kezben || null,

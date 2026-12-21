@@ -114,7 +114,7 @@ export const LAPOK = {
   'Páncélok': [
     { id: 'pan_altalanos', nev_hu: 'Páncél', reszletek: { pajzs_max_talentum_nelkul: 1, pajzs_talentum: 'tal_weapon_and_shield_style' } },
     { id: 'pan_light_leather', nev_hu: 'Könnyű bőrpáncél', forras: 'Alapkönyv', pancelertek: '3', buntetes: '0', reszletek: { tipus: 'pancel' } },
-    { id: 'pan_heavy_leather', nev_hu: 'Nehéz bőrpáncél', forras: 'Alapkönyv', pancelertek: '4', buntetes: '−1', reszletek: { tipus: 'pancel' } },
+    { id: 'pan_heavy_leather', nev_hu: 'Nehéz bőrpáncél', forras: 'Alapkönyv', pancelertek: '4', buntetes: '−1', reszletek: { tipus: 'pancel', varazslasi_terheles: 2 } },
     { id: 'pan_heavy_mail', nev_hu: 'Nehéz sodronypáncél', forras: 'Alapkönyv', pancelertek: '7', buntetes: '−3', reszletek: { tipus: 'pancel' } },
     { id: 'pan_medium_shield', nev_hu: 'Közepes pajzs', forras: 'Alapkönyv', reszletek: { tipus: 'pajzs', pajzs_bonusz: 2 } }
   ],

@@ -287,5 +287,38 @@ if (process.env.FAGE_SZABALYOK) {
   ellenoriz(typeof hibaJ === 'string' && /DM/.test(hibaJ), 'játékos nem módosíthatja a célpont értékeit', hibaJ);
 }
 
+
+// ---- 8.5: a varázslat gépi hatásai ----
+{
+  const gepiV = M.varazslatAdat({ id: 'vh', nev_hu: 'Hős pajzsa', reszletek: { mp: { min: 6, max: 6, plusz: false }, celertek: { ertek: 12 }, proba: null, ido_kod: 'fo',
+    gepi: { hatasok: [{ cel: 'vedekezes', ertek: 1, lejar: 'csata', kire: 'cel' }, { cel: 'pancelertek', ertek: 'akarat', lejar: 'n_kor', korok: 3, kire: 'varazslo' }, { cel: 'sebzes', ertek: 'akarat', lejar: 'csata' }] } } });
+  const terv = M.varazsHatasTerv(gepiV, { akarat: 2 });
+  ellenoriz(terv && terv.siker.length === 3 && terv.siker[1].ertek === 2 && terv.siker[1].korok === 3, 'a gépi terv feloldja az Akaraterőt', terv);
+  ellenoriz(M.varazsHatasTerv(gepiV, { akarat: 0 }).siker.length === 1, 'nulla értékű hatás kimarad');
+  ellenoriz(M.varazsHatasTerv(M.varazslatAdat({ id: 'x', reszletek: { mp: { min: 1 } } })) === null, 'gépi adat nélkül nincs terv');
+  ellenoriz(M.varazsHatasSzoveg(terv.siker[0]) === '+1 Védekezés (a csata végéig)', 'hatás szövege', M.varazsHatasSzoveg(terv.siker[0]));
+  let c5 = JSON.parse(JSON.stringify(cs));
+  c5 = M.muveletAlkalmazas(c5, { tipus: 'varazslat', r: L, varazslat: { id: 'vh', nev: 'Hős pajzsa' }, fajta: 'fo', mp: 6, siker: true, osszeg: 14, celok: [D, L], hatas_terv: terv });
+  ellenoriz(C.hatasOsszeg(C.resztvevo(c5, D), 'vedekezes') === C.hatasOsszeg(C.resztvevo(cs, D), 'vedekezes') + 1 && C.hatasOsszeg(C.resztvevo(c5, L), 'pancelertek') === 2 && C.hatasOsszeg(C.resztvevo(c5, D), 'pancelertek') === 0,
+    'a hatás a célpontokra, a varázslón élő hatás a varázslóra kerül', C.resztvevo(c5, D).hatasok);
+  ellenoriz((C.resztvevo(c5, D).hatasok.find((h) => h.cel === 'vedekezes' && h.nev === 'Hős pajzsa') || {}).forras === 'Hős pajzsa', 'a hatás forrása a varázslat neve');
+  // kudarc: nem ellenálló célpont feltételt és hatást kap
+  const tilt = M.varazslatAdat({ id: 'vt', nev_hu: 'Zavarás', reszletek: { mp: { min: 4, max: 4 }, celertek: { ertek: 11 }, ido_kod: 'fo', proba: { tulajdonsag: 'tul_willpower', fokusz: [], ellen: 'varazsero' },
+    gepi: { kudarc: { feltetelek: [{ kulcs: 'fekszik' }], hatasok: [{ cel: 'proba', ertek: -2, lejar: 'n_kor', korok: 'akarat' }] } } } });
+  const tt = M.varazsHatasTerv(tilt, { akarat: 2 });
+  ellenoriz(tt && tt.siker.length === 0 && tt.kudarc.feltetelek.length === 1 && tt.kudarc.hatasok[0].korok === 2, 'kudarc terv', tt);
+  let c6 = JSON.parse(JSON.stringify(cs));
+  c6 = M.muveletAlkalmazas(c6, { tipus: 'varazslat', r: L, varazslat: { id: 'vt', nev: 'Zavarás' }, fajta: 'fo', mp: 4, siker: true, osszeg: 13, celok: [O1], proba: { tul: 'tul_willpower', fokuszok: [], celertek: 13, nev: 'Akaraterő' }, hatas_terv: tt });
+  const fg = c6.fuggo.find((f) => f.cel === O1);
+  ellenoriz(fg && fg.kudarc && fg.kudarc.feltetelek.length === 1, 'a függő próba viszi a kudarc hatását');
+  let c7 = M.muveletAlkalmazas(JSON.parse(JSON.stringify(c6)), { tipus: 'celpont_proba', proba_id: fg.id, osszeg: 20 });
+  ellenoriz(!C.vanFeltetel(C.resztvevo(c7, O1), 'fekszik') && C.hatasOsszeg(C.resztvevo(c7, O1), 'proba') === 0, 'ellenálló célpont nem kap semmit');
+  c7 = M.muveletAlkalmazas(JSON.parse(JSON.stringify(c6)), { tipus: 'celpont_proba', proba_id: fg.id, osszeg: 5 });
+  ellenoriz(C.vanFeltetel(C.resztvevo(c7, O1), 'fekszik') && C.probaBonuszok(C.resztvevo(c7, O1), 'tul_willpower').some((b) => b.ertek === -2), 'a nem ellenálló célpont Fekszik és −2 próba hatást kap');
+  // sikertelen varázslat nem tesz hatást
+  let c8 = M.muveletAlkalmazas(JSON.parse(JSON.stringify(cs)), { tipus: 'varazslat', r: L, varazslat: { id: 'vh', nev: 'Hős pajzsa' }, fajta: 'fo', mp: 6, siker: false, osszeg: 5, celok: [], hatas_terv: null });
+  ellenoriz(C.hatasOsszeg(C.resztvevo(c8, D), 'vedekezes') === C.hatasOsszeg(C.resztvevo(cs, D), 'vedekezes'), 'a sikertelen varázslat nem ad hatást');
+}
+
 console.log(hibak ? `\n${hibak} hiba (${db} ellenőrzésből).` : `\nMind a ${db} ellenőrzés sikeres.`);
 process.exit(hibak ? 1 : 0);

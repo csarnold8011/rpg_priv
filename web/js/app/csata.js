@@ -1076,7 +1076,9 @@ export function VarazslatAblak({ cs, nezetek, lapok, kampany, forrasok, vegrehaj
   const mp = v.mp.max !== null && v.mp.max !== undefined && v.mp.max > 0 ? Math.min(v.mp.max, mpAlap) : mpAlap;
   const vh = M.varazsMutatvanyHatasok(mut ? mut.mutatvanyok : []);
   const mpHatas = C.hatasOsszeg(r, 'mp_koltseg'); // 8.3: a hatások és feltételek MP-költség módosítója
-  const fizet = Math.max(0, mp - vh.mp_kedvezmeny + mpHatas);
+  const terheles = nz.terheles ? nz.terheles.ertek : 0; // 8.5: páncélban varázsolva varázslásonként többlet Mágiapont
+  const fizet = Math.max(0, mp - vh.mp_kedvezmeny + mpHatas) + terheles;
+  const hatasTerv = M.varazsHatasTerv(v, { akarat: (nz.tulajdonsagok.tul_willpower || {}).ertek || 0 });
   const vanMp = r.magiapont !== null && r.magiapont !== undefined;
   const kezSzam = parseInt(String(kezi).replace('−', '-'), 10) || 0;
   const varMod = C.probaBonuszok(r, 'tul_intelligence').concat(C.vanFeltetel(r, 'gunyolva') ? [{ ertek: -1, eredet: 'Gúnyolva' }] : [], kezSzam ? [{ ertek: kezSzam, eredet: 'Módosító' }] : []);
@@ -1111,7 +1113,7 @@ export function VarazslatAblak({ cs, nezetek, lapok, kampany, forrasok, vegrehaj
   const valt = (id, be) => setCelok((be ? celLista.concat([id]) : celLista.filter((x) => x !== id)));
   const siker = dobas && dobas.siker;
   const mutKesz_ = !dobas || !dobas.mp || !siker || !!mut;
-  const celKell = !!(sebzo || gyogyKif || proba);
+  const celKell = !!(sebzo || gyogyKif || proba || (hatasTerv && hatasTerv.siker.some((h) => h.kire !== 'varazslo')));
   // a varázslat ideje szerinti cselekvés (fő, kis vagy szabad) maradt-e még ebben a körben
   const cselekvesVan = C.cselekvesEngedett(r, v.fajta);
   const kesz = cselekvesVan && dobas && !mutNyitva && mutKesz_ && (!siker || !celKell || celLista.length > 0) && (!siker || (
@@ -1125,6 +1127,7 @@ export function VarazslatAblak({ cs, nezetek, lapok, kampany, forrasok, vegrehaj
         csokkentett: v.csokkentett ? osszeg(csokk ? csokk.kockak : []) + v.csokkentett.plusz : null, atuto: v.atuto } : null,
       gyogyitas: siker && gyogyKif ? osszeg(gyogy ? gyogy.kockak : []) + gyogyKif.plusz : 0,
       extra: siker && sebzo && vh.extra_kocka && extra && extraCel ? { cel: extraCel, sebzes: osszeg(extra.kockak) } : null,
+      hatas_terv: siker && hatasTerv ? hatasTerv : null,
       hatasok: { vedopajzs: siker && vh.vedopajzs, felelmetes: siker && mut && mut.mutatvanyok.some((x) => x.id === 'mut_imposing_spell') ? 10 + akarat : 0 },
       mutatvanyok: mut ? koltesElemek(mut.mutatvanyok) : [],
       mutatvany_mp: mut ? koltesOsszeg(mut.mutatvanyok) : 0,
@@ -1149,7 +1152,7 @@ export function VarazslatAblak({ cs, nezetek, lapok, kampany, forrasok, vegrehaj
         <${K.TextField} label="Módosító" hint="A DM adja (±1–3)" inputMode="numeric" value=${kezi}
           onChange=${(e) => { setKezi(e.target.value.replace(/[^0-9−-]/g, '').replace('−', '-').slice(0, 3)); uj(); }}/>
       </div>
-      <p className="kicsi" style=${{ margin: 0 }}>Ára: <strong>${fizet} MP</strong>${vh.mp_kedvezmeny ? ' (Ügyes varázslással)' : ''}${mpHatas ? ` (hatás: ${elojel(mpHatas)})` : ''}${vanMp ? ` · van ${r.magiapont} MP` : ''}. A Mágiapont sikertelen próbánál is fogy.</p>
+      <p className="kicsi" style=${{ margin: 0 }}>Ára: <strong>${fizet} MP</strong>${vh.mp_kedvezmeny ? ' (Ügyes varázslással)' : ''}${terheles ? ` (benne ${terheles} páncélterhelés: ${nz.terheles.nev_hu})` : ''}${mpHatas ? ` (hatás: ${elojel(mpHatas)})` : ''}${vanMp ? ` · van ${r.magiapont} MP` : ''}. A Mágiapont sikertelen próbánál is fogy.</p>
       ${(r.feltetelek || []).some((f) => f.kulcs === 'megfelemlitve' && f.forras && !celLista.includes(f.forras)) ? html`<${Uzenet} tonus="warning">Megfélemlítve: ebben a körében a fenyegetőt kell támadnia (varázslattal is).<//>` : null}
       ${!cselekvesVan ? html`<${Uzenet} tonus="warning">Ebben a körben már nincs ${v.fajta === 'mellek' ? 'mellék' : 'fő'} cselekvése (${C.cselekvesSzoveg(r)}). Körönként egy fő és egy mellék, vagy két mellék cselekvés jár; többet csak a DM „+1 cselekvés” gombja vagy a Villámtámadás ad.<//>` : null}
       ${vanMp && fizet > r.magiapont ? html`<${Uzenet} tonus="warning">Nincs elég Mágiapont.<//>` : null}
@@ -1194,7 +1197,8 @@ export function VarazslatAblak({ cs, nezetek, lapok, kampany, forrasok, vegrehaj
       </div>` : null}
       ${siker && celKell && !celLista.length ? html`<${Uzenet} tonus="warning">Válassz célpontot fent: célpont nélkül a varázslat nem sebez és nem gyógyít.<//>` : null}
       ${siker && proba && celLista.length ? html`<p className="kicsi" style=${{ margin: 0 }}>Alkalmazás után a célpontok próbája kártyaként vár: az NJK-kért a DM, a karakterekért a játékosuk dob.</p>` : null}
-      ${siker && !sebzo && !gyogyKif && !proba ? html`<p className="halvany kicsi" style=${{ margin: 0 }}>A hatását a leírás szerint a DM alkalmazza (feltétel, Egészség kézzel).</p>` : null}
+      ${hatasTerv ? html`<p className="kicsi" style=${{ margin: 0 }}><strong>Gépi hatás${siker ? '' : ' (siker esetén)'}:</strong> ${hatasTerv.siker.map((h) => `${M.varazsHatasSzoveg(h)} ${h.kire === 'varazslo' ? 'a varázslón' : 'a célpontokon'}`).concat(hatasTerv.kudarc ? [`ha a célpont nem áll ellen: ${M.varazsKudarcSzoveg(hatasTerv.kudarc)}`] : []).join('; ')}. A hatást a résztvevő „Hatások” szakaszában a DM bármikor leveheti.</p>` : null}
+      ${siker && !sebzo && !gyogyKif && !proba && !hatasTerv ? html`<p className="halvany kicsi" style=${{ margin: 0 }}>A hatását a leírás szerint a DM alkalmazza (feltétel, Egészség kézzel).</p>` : null}
     </div>
   <//>`;
 }

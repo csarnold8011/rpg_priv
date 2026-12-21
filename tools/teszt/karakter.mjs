@@ -62,6 +62,7 @@ ellenoriz(lap.egeszseg.ertek === 37 && lap.egeszseg.aktualis === 37, 'Egészség
 ellenoriz(lap.vedekezes.ertek === 11, 'Védekezés: 10 + Ügyesség 1 = 11 (a könyv szerint)', lap.vedekezes);
 ellenoriz(lap.sebesseg.ertek === 10, 'Sebesség: 10 + Ügyesség 1 − páncélbüntetés 1 = 10', lap.sebesseg);
 ellenoriz(lap.pancelertek.ertek === 4 && lap.pancel.ugyesseg_buntetes === 0, 'Páncélérték 4, Páncélviselettel nincs Ügyesség-büntetés', lap.pancel);
+ellenoriz(lap.pancel.terheles === 2, '8.5: a páncél varázslási terhelése a lapon (Nehéz bőrpáncél: 2)', lap.pancel);
 ellenoriz(lap.fegyvercsoportok.map((c) => c.id).sort().join() === 'fcs_axes,fcs_bludgeons,fcs_bows,fcs_brawling', 'fegyvercsoportok: Verekedés + három választott');
 const fejsze = lap.fegyverek.find((w) => w.id === 'fgy_two_handed_axe');
 const szamszerij = lap.fegyverek.find((w) => w.id === 'fgy_crossbow');

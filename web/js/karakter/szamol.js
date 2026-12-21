@@ -462,7 +462,8 @@ export function karakterSzamol(nyers, lapok, opciok = {}) {
     vedekezes: vegso('vedekezes', vedReszek),
     sebesseg: faj || felulir.sebesseg ? vegso('sebesseg', sebReszek) : null,
     pancelertek: vegso('pancelertek', pancelReszek),
-    pancel: pancelT ? { id: pancelT.id, nev_hu: tnev(pancelT), buntetes: sebessegBuntetes, ugyesseg_buntetes: ugyessegBuntetes } : null,
+    pancel: pancelT ? { id: pancelT.id, nev_hu: tnev(pancelT), buntetes: sebessegBuntetes, ugyesseg_buntetes: ugyessegBuntetes,
+      terheles: Math.max(0, szam(reszletek(pancelT.elem).varazslasi_terheles)) } : null, // 8.5: varázslásonként ennyi többlet Mágiapont
     pajzs: pajzsT ? { id: pajzsT.id, nev_hu: tnev(pajzsT) } : null,
     // Páncélviselet Mester: az átütő sebzés ellen a Páncélérték fele (lefelé kerekítve)
     atuto_ellen: pancelT && talentumFokozat('tal_armor_training') >= 3 ? 'fel' : false,
