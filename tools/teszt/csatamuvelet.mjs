@@ -320,5 +320,97 @@ if (process.env.FAGE_SZABALYOK) {
   ellenoriz(C.hatasOsszeg(C.resztvevo(c8, D), 'vedekezes') === C.hatasOsszeg(C.resztvevo(cs, D), 'vedekezes'), 'a sikertelen varázslat nem ad hatást');
 }
 
+// ---- 8.6: próbák csatán belül ----
+{
+  const lp = (m, mit) => M.muveletLepes(mit, m, 'k' + Math.random());
+  const sor = (r, tul, extra = {}) => ({ r, tul, proba_nev: tul, ...extra });
+  // egyéni próba Célértékkel
+  let p = lp({ tipus: 'proba_kiir', mod: 'egyeni', cim: 'Éberség', celertek: 11, sorok: [sor(L, 'tul_perception', { proba_nev: 'Észlelés (Keresés)' })] }, cs);
+  let f = p.fuggo.find((x) => x.fajta === 'proba');
+  ellenoriz(f && f.mod === 'egyeni' && f.celertek === 11 && f.sorok.length === 1 && f.sorok[0].nev === 'Lia', 'egyéni próba kiírva', f);
+  ellenoriz(/Éberség/.test(p.naplo[p.naplo.length - 1].szoveg) && /Célérték 11/.test(p.naplo[p.naplo.length - 1].szoveg), 'a kiírás a naplóban Célértékkel', p.naplo[p.naplo.length - 1]);
+  ellenoriz(M.muveletEllenorzes(p, { tipus: 'proba_kiir', mod: 'egyeni', sorok: [sor(D, 'tul_strength')] }, { iranyitott: [D] }) !== null, 'játékos nem írhat ki próbát');
+  ellenoriz(M.muveletEllenorzes(p, { tipus: 'proba_kiir', mod: 'szembe', sorok: [sor(D, 'tul_strength')] }, { dm: true }) !== null, 'szembenálló próbához két résztvevő kell');
+  ellenoriz(M.muveletEllenorzes(p, { tipus: 'proba_kiir', mod: 'egyeni', sorok: [sor('nincs', 'tul_strength')] }, { dm: true }) !== null, 'ismeretlen résztvevővel nincs próba');
+  ellenoriz(M.muveletEllenorzes(p, { tipus: 'proba_dobas', proba_id: f.id, kinek: L, osszeg: 12, sarkany: 4, tul: 2 }, { iranyitott: [D] }) !== null, 'más résztvevő próbáját a játékos nem dobhatja');
+  ellenoriz(M.muveletEllenorzes(p, { tipus: 'proba_dobas', proba_id: f.id, kinek: L, osszeg: 12, sarkany: 4, tul: 2 }, { iranyitott: [L] }) === null, 'a saját próbát a játékos dobhatja');
+  ellenoriz(M.muveletEllenorzes(p, { tipus: 'proba_dobas', proba_id: f.id, kinek: D, osszeg: 12 }, { dm: true }) !== null, 'aki nincs a próbában, nem dobhat');
+  // a dobás siker: a bónusz-hatás ('kovetkezo_proba') elfogy, a napló kiírja az eredményt
+  p = C.hatasHozzaadas(p, L, { nev: 'Áldás', cel: 'proba', ertek: 1, lejar: 'kovetkezo_proba' }) && p;
+  const p1 = lp({ tipus: 'proba_dobas', proba_id: f.id, kinek: L, osszeg: 12, sarkany: 4, tul: 2 }, p);
+  ellenoriz(C.hatasOsszeg(C.resztvevo(p1, L), 'proba') === 0, 'a következő próbáig tartó hatás elfogy a dobással');
+  ellenoriz(/siker/.test(p1.naplo[p1.naplo.length - 1].szoveg) && /12 vs 11: siker$/.test(p1.naplo[p1.naplo.length - 1].szoveg), 'egyéni próba eredménye a naplóban, a Célérték egyszer', p1.naplo[p1.naplo.length - 1]);
+  ellenoriz(M.probaAllas(p1.fuggo[0]).sikeres.length === 1, 'a Célérték elérése siker');
+  ellenoriz(M.muveletEllenorzes(p1, { tipus: 'proba_dobas', proba_id: f.id, kinek: L, osszeg: 5 }, { dm: true }) !== null, 'egy oldalt kétszer nem lehet dobni');
+  // lezárás következmény nélkül, aztán következménnyel
+  const z0 = lp({ tipus: 'proba_lezar', proba_id: f.id }, p1);
+  ellenoriz(!(z0.fuggo || []).length, 'a lezárt próba kikerül a függők közül');
+  const pk = lp({ tipus: 'proba_dobas', proba_id: f.id, kinek: L, osszeg: 6, sarkany: 1, tul: 2 }, p);
+  const z1 = lp({ tipus: 'proba_lezar', proba_id: f.id, kovetkezmeny: { kire: 'sikertelen', feltetel: { kulcs: 'fekszik' }, hatas: { cel: 'vedekezes', ertek: -1, lejar: 'n_kor', korok: 2 }, sebzes: { mennyi: 4, mod: 'atuto' } } }, pk);
+  const lz = C.resztvevo(z1, L);
+  ellenoriz(C.vanFeltetel(lz, 'fekszik') && C.hatasOsszeg(lz, 'vedekezes') === C.hatasOsszeg(C.resztvevo(pk, L), 'vedekezes') - 1 && lz.egeszseg === 14, 'a következmény: feltétel, hatás, átütő sebzés a sikertelenre', { f: lz.feltetelek, h: lz.hatasok, e: lz.egeszseg });
+  ellenoriz(/Fekszik|Fekve/.test(z1.naplo[z1.naplo.length - 1].szoveg) || /sebzés/.test(z1.naplo[z1.naplo.length - 1].szoveg), 'a következmény a naplóban', z1.naplo[z1.naplo.length - 1]);
+  const z2 = lp({ tipus: 'proba_lezar', proba_id: f.id, kovetkezmeny: { kire: 'sikertelen', feltetel: { kulcs: 'fekszik' } } }, p1);
+  ellenoriz(!C.vanFeltetel(C.resztvevo(z2, L), 'fekszik'), 'a sikeres résztvevő nem kapja a sikertelennek szánt következményt');
+  const z3 = lp({ tipus: 'proba_lezar', proba_id: f.id, megsem: true, kovetkezmeny: { kire: 'mind', sebzes: { mennyi: 9 } } }, pk);
+  ellenoriz(C.resztvevo(z3, L).egeszseg === 18 && !(z3.fuggo || []).length, 'az elvetett próba semmit nem tesz');
+  ellenoriz(M.muveletEllenorzes(p1, { tipus: 'proba_lezar', proba_id: f.id }, { iranyitott: [L] }) !== null, 'a próbát csak a DM zárhatja le');
+  // páncéllal: a Páncélérték levonódik
+  const zp = lp({ tipus: 'proba_lezar', proba_id: f.id, kovetkezmeny: { kire: 'mind', sebzes: { mennyi: 5, mod: 'pancellal' } } }, p);
+  ellenoriz(C.resztvevo(zp, L).egeszseg === 13, 'páncél nélküli résztvevőnél a teljes sebzés', C.resztvevo(zp, L).egeszseg);
+  // szembenálló próba
+  let s = lp({ tipus: 'proba_kiir', mod: 'szembe', cim: 'Birkózás', sorok: [sor(D, 'tul_strength', { proba_nev: 'Erő (Birkózás)' }), sor(O1, 'tul_strength', { mod: 1 })] }, cs);
+  const fs = s.fuggo.find((x) => x.fajta === 'proba');
+  ellenoriz(fs.mod === 'szembe' && fs.sorok.length === 2 && fs.celertek === null, 'szembenálló próba két sorral, Célérték nélkül');
+  s = lp({ tipus: 'proba_dobas', proba_id: fs.id, kinek: D, osszeg: 14, sarkany: 3, tul: 3 }, s);
+  ellenoriz(!M.probaAllas(s.fuggo[0]).kesz && /1\/2/.test(s.naplo[s.naplo.length - 1].szoveg), 'az első dobás után a másikra vár', s.naplo[s.naplo.length - 1]);
+  const s2 = lp({ tipus: 'proba_dobas', proba_id: fs.id, kinek: O1, osszeg: 12, sarkany: 6, tul: 1 }, s);
+  const a2 = M.probaAllas(s2.fuggo[0]);
+  ellenoriz(a2.kesz && a2.nyert === D && a2.vesztes === O1 && /Dorn nyert/.test(s2.naplo[s2.naplo.length - 1].szoveg), 'a nagyobb összeg nyer', a2);
+  const s3 = lp({ tipus: 'proba_dobas', proba_id: fs.id, kinek: O1, osszeg: 14, sarkany: 5, tul: 1 }, s);
+  ellenoriz(M.probaAllas(s3.fuggo[0]).nyert === O1, 'azonos összegnél a sárkánykocka dönt');
+  const s4 = lp({ tipus: 'proba_dobas', proba_id: fs.id, kinek: O1, osszeg: 14, sarkany: 3, tul: 5 }, s);
+  ellenoriz(M.probaAllas(s4.fuggo[0]).nyert === O1, 'azonos sárkánykockánál a nagyobb tulajdonság dönt');
+  const s5 = lp({ tipus: 'proba_dobas', proba_id: fs.id, kinek: O1, osszeg: 14, sarkany: 3, tul: 3 }, s);
+  ellenoriz(s5.fuggo[0].sorok.every((x) => x.eredmeny === null) && /holtverseny/.test(s5.naplo[s5.naplo.length - 1].szoveg), 'teljes holtversenynél újra kell dobni', s5.naplo[s5.naplo.length - 1]);
+  const sz = lp({ tipus: 'proba_lezar', proba_id: fs.id, kovetkezmeny: { kire: 'vesztes', feltetel: { kulcs: 'fekszik' } } }, s2);
+  ellenoriz(C.vanFeltetel(C.resztvevo(sz, O1), 'fekszik') && !C.vanFeltetel(C.resztvevo(sz, D), 'fekszik'), 'a vesztes kapja a következményt');
+  const sn = lp({ tipus: 'proba_lezar', proba_id: fs.id, kovetkezmeny: { kire: 'nyertes', hatas: { cel: 'tamadas', ertek: 1, lejar: 'kovetkezo_tamadas' } } }, s2);
+  ellenoriz(C.hatasOsszeg(C.resztvevo(sn, D), 'tamadas') === 1 && C.hatasOsszeg(C.resztvevo(sn, O1), 'tamadas') === 0, 'a nyertes kapja a hatást');
+  // csoportos próba
+  let g = lp({ tipus: 'proba_kiir', mod: 'csoport', cim: 'Bátorság', celertek: 13, celertek_rejtett: true, sorok: [sor(D, 'tul_willpower', { proba_nev: 'Akaraterő (Bátorság)' }), sor(L, 'tul_willpower'), sor(L, 'tul_willpower'), sor(O1, 'tul_willpower')] }, cs);
+  const fg2 = g.fuggo.find((x) => x.fajta === 'proba');
+  ellenoriz(fg2.sorok.length === 3 && fg2.celertek === 13 && fg2.celertek_rejtett, 'csoportos próba, az ismétlődő sor kimarad');
+  ellenoriz(!/13/.test(g.naplo[g.naplo.length - 1].szoveg), 'a rejtett Célérték nem kerül a naplóba', g.naplo[g.naplo.length - 1].szoveg);
+  g = lp({ tipus: 'proba_dobas', proba_id: fg2.id, kinek: D, osszeg: 15, sarkany: 2, tul: 3 }, g);
+  g = lp({ tipus: 'proba_dobas', proba_id: fg2.id, kinek: L, osszeg: 9, sarkany: 2, tul: 3 }, g);
+  ellenoriz(!M.probaAllas(g.fuggo[0]).kesz && /2\/3/.test(g.naplo[g.naplo.length - 1].szoveg), 'csoportos próba: még nem mindenki dobott');
+  g = lp({ tipus: 'proba_dobas', proba_id: fg2.id, kinek: O1, osszeg: 13, sarkany: 1, tul: 0 }, g);
+  const ag = M.probaAllas(g.fuggo[0]);
+  ellenoriz(ag.kesz && ag.sikeres.length === 2 && ag.sikertelen.length === 1 && ag.sikertelen[0] === L, 'a Célértéket elérők sikeresek', ag);
+  ellenoriz(!/Célérték|vs 13/.test(g.naplo[g.naplo.length - 1].szoveg), 'a kész csoportos próba naplója sem mutatja a rejtett Célértéket', g.naplo[g.naplo.length - 1].szoveg);
+  const gz = lp({ tipus: 'proba_lezar', proba_id: fg2.id, kovetkezmeny: { kire: 'sikertelen', feltetel: { kulcs: 'fekszik' }, hatas: { cel: 'proba', ertek: -2, lejar: 'n_kor', korok: 2, tul: 'tul_willpower' } } }, g);
+  ellenoriz(C.vanFeltetel(C.resztvevo(gz, L), 'fekszik') && C.probaBonuszok(C.resztvevo(gz, L), 'tul_willpower').some((b) => b.ertek === -2) && !C.vanFeltetel(C.resztvevo(gz, D), 'fekszik'), 'csoportos következmény csak a sikertelenre');
+  const gt = lp({ tipus: 'proba_lezar', proba_id: fg2.id, kovetkezmeny: { kire: [D, O1, 'idegen'], sebzes: { mennyi: 2, mod: 'atuto' } } }, g);
+  ellenoriz(C.resztvevo(gt, D).egeszseg === 23 && C.resztvevo(gt, L).egeszseg === 18, 'kézzel kijelölt érintettek (csak a próba résztvevői közül)');
+  // Célérték nélküli csoportos próba: a DM dönt
+  const gd = lp({ tipus: 'proba_kiir', mod: 'csoport', cim: 'Hangos kiáltás', sorok: [sor(D, 'tul_communication'), sor(L, 'tul_communication')] }, cs);
+  const fd = gd.fuggo.find((x) => x.fajta === 'proba');
+  const gd2 = lp({ tipus: 'proba_dobas', proba_id: fd.id, kinek: L, osszeg: 10, sarkany: 1, tul: 1 }, lp({ tipus: 'proba_dobas', proba_id: fd.id, kinek: D, osszeg: 7, sarkany: 1, tul: 1 }, gd));
+  ellenoriz(M.probaAllas(gd2.fuggo[0]).dontes && M.probaErintettek(gd2.fuggo[0], 'sikertelen').length === 0 && M.probaErintettek(gd2.fuggo[0], 'mind').length === 2, 'Célérték nélkül a DM dönt, a „mind” és a kézi lista működik');
+  // a játékos nézetében a rejtett résztvevő sora nem látszik
+  const rej = lp({ tipus: 'proba_kiir', mod: 'csoport', cim: 'Hang', sorok: [sor(D, 'tul_perception'), sor(V, 'tul_perception')] }, cs);
+  const jn = M.jatekosNezet(rej, { beallitas: {}, iranyitott: [D], szerzo: 'u1' });
+  const jf = jn.fuggo.find((x) => x.fajta === 'proba');
+  ellenoriz(jf && jf.sorok.length === 1 && jf.sorok[0].r === D, 'a játékos nem látja a rejtett résztvevő sorát', jf);
+  const csakRejtett = lp({ tipus: 'proba_kiir', mod: 'egyeni', cim: 'Titok', sorok: [sor(V, 'tul_perception')] }, cs);
+  ellenoriz(!M.jatekosNezet(csakRejtett, { iranyitott: [D] }).fuggo.length, 'csak rejtett résztvevős próba nem látszik a játékosnak');
+  // visszavonás
+  const vv = M.muveletLepes(p, { tipus: 'visszavonas' }, 'vv1');
+  ellenoriz(!(vv.fuggo || []).length, 'a kiírt próba kiírása visszavonható');
+  const vl = C.visszavon(z1, 'vv2');
+  ellenoriz((vl.fuggo || []).some((x) => x.fajta === 'proba') && C.resztvevo(vl, L).egeszseg === 18, 'a lezárás következményestől visszavonható');
+}
+
 console.log(hibak ? `\n${hibak} hiba (${db} ellenőrzésből).` : `\nMind a ${db} ellenőrzés sikeres.`);
 process.exit(hibak ? 1 : 0);

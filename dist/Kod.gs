@@ -1888,6 +1888,9 @@ const _m_csatamuvelet = (function () {
 //                    hatasok: { vedopajzs }, hatas_terv?: varazsHatasTerv eredménye (8.5), mutatvanyok: [név], mutatvany_mp }
 //   celpont_proba  { proba_id, osszeg, kockak, kezi }
 //   mutatvany_proba { proba_id, fel: 'tamado' | 'cel', osszeg, sarkany, tul, kockak, kezi }
+//   proba_kiir     { mod: 'egyeni' | 'szembe' | 'csoport', cim, celertek, celertek_rejtett, sorok: [{ r, tul, fokusz, proba_nev, mod }] } (csak DM, 8.6)
+//   proba_dobas    { proba_id, kinek (résztvevő), osszeg, sarkany, tul, kockak, kezi } (a kinek irányítója vagy a DM)
+//   proba_lezar    { proba_id, megsem?, kovetkezmeny: { kire, feltetel?, hatas?, sebzes? } } (csak DM; lásd probaKovetkezmeny)
 // A támadás és a varázslat mutatvany_probak mezője: [{ mutatvany, nev }] a próbát kérő mutatványok (MUTATVANY_PROBAK).
 //   kez            { kezben: { fo, mellek, ket, viselt }, elotte?: { fo, mellek, ket } (ha a résztvevőn még nincs kezben),
 //                  pancel: bool (a páncél is változott, csak a DM), szoveg }  (8.2: kezek és
@@ -1910,7 +1913,7 @@ const reszletekBol = (e) => {
 let szamlalo = 0;
 const ujId = (elotag) => { szamlalo = (szamlalo + 1) % 1000; return `${elotag}_${Date.now().toString(36).slice(-4)}${Math.random().toString(36).slice(2, 5)}${szamlalo}`; };
 
-const MUVELET_TIPUSOK = ['kezdemenyezes', 'cselekves', 'kovetkezo', 'tamadas', 'gyogyitas', 'varazslat', 'celpont_proba', 'mutatvany_proba', 'kez', 'visszavonas'];
+const MUVELET_TIPUSOK = ['kezdemenyezes', 'cselekves', 'kovetkezo', 'tamadas', 'gyogyitas', 'varazslat', 'celpont_proba', 'mutatvany_proba', 'proba_kiir', 'proba_dobas', 'proba_lezar', 'kez', 'visszavonas'];
 const ismeretlenHp = (r) => !r || r.egeszseg === null || r.egeszseg === undefined;
 
 // ---------------- Varázslatok ----------------
@@ -2109,6 +2112,180 @@ function mutatvanyProbaSzoveg(f, allas) {
   return `${o}: ${allas.nyert === 'tamado' ? k : `${f.cel_nev} ellenállt`}`;
 }
 
+// ---------------- Általános próbák a csatában (8.6) ----------------
+// A DM kiír egy próbát (proba_kiir): egyéni (egy résztvevő, Célérték), szembenálló (két résztvevő, a nagyobb összeg nyer,
+// döntetlennél a sárkánykocka, aztán a tulajdonság) vagy csoportos (kijelölt résztvevők, közös Célérték). Minden sor a saját
+// tulajdonságával és fókuszával dob (proba_dobas): az NJK-ét a DM, a karakterét a játékosa is. A lezáráskor (proba_lezar) a
+// DM gyorsgombos következményt köthet az érintettekre: feltétel, hatás, sebzés. Minden lépés visszavonható.
+// A függő próba: { id, fajta: 'proba', mod, cim, celertek (szám vagy null: a DM dönt), celertek_rejtett, kor,
+//   sorok: [{ r, nev, tul, fokusz, proba_nev, mod, eredmeny: { osszeg, sarkany, tul } | null }] }
+const PROBA_MODOK = ['egyeni', 'szembe', 'csoport'];
+const PROBA_MOD_NEV = { egyeni: 'Egyéni próba', szembe: 'Szembenálló próba', csoport: 'Csoportos próba' };
+const PROBA_TULAJDONSAGOK = ['tul_accuracy', 'tul_communication', 'tul_constitution', 'tul_dexterity', 'tul_fighting', 'tul_intelligence', 'tul_perception', 'tul_strength', 'tul_willpower'];
+// A kire kulcsok a következményhez: ki kapja (a próba állása szerint).
+const PROBA_KIRE = ['sikertelen', 'sikeres', 'vesztes', 'nyertes', 'mind'];
+const szovegVag = (s, n) => String(s === undefined || s === null ? '' : s).trim().slice(0, n);
+const probaCelertek = (x) => (x === null || x === undefined || x === '' || !Number.isFinite(Number(x)) ? null : Math.max(0, Math.min(40, Math.round(Number(x)))));
+
+// A kiírt próba sorai a csata résztvevőiből (érvénytelen vagy ismétlődő sor kimarad).
+function probaSorok(cs, m) {
+  const lat = {};
+  const mod = PROBA_MODOK.indexOf(m.mod) >= 0 ? m.mod : 'egyeni';
+  const sorok = [];
+  (m.sorok || []).forEach((s) => {
+    const r = s && C.resztvevo(cs, s.r);
+    if (!r || lat[r.id] || PROBA_TULAJDONSAGOK.indexOf(s.tul) < 0) return;
+    lat[r.id] = true;
+    sorok.push({ r: r.id, nev: r.nev, tul: s.tul, fokusz: szovegVag(s.fokusz, 60), proba_nev: szovegVag(s.proba_nev, 80),
+      mod: Math.max(-9, Math.min(9, Math.round(szam(s.mod)))), eredmeny: null });
+  });
+  return mod === 'szembe' ? sorok.slice(0, 2) : mod === 'egyeni' ? sorok.slice(0, 1) : sorok.slice(0, 30);
+}
+
+// A próba állása: { kesz, nyert, vesztes, holtverseny, sikeres: [id], sikertelen: [id], dontes }.
+// dontes: a Célérték hiányzik, az eredményt a DM mondja ki.
+function probaAllas(f) {
+  const sorok = (f && f.sorok) || [];
+  const ki = { kesz: sorok.length > 0 && sorok.every((s) => s.eredmeny), nyert: null, vesztes: null, holtverseny: false, sikeres: [], sikertelen: [], dontes: false };
+  if (!ki.kesz) return ki;
+  if (f.mod === 'szembe' && sorok.length === 2) {
+    const k = (e) => [szam(e.osszeg), szam(e.sarkany), szam(e.tul)];
+    const x = k(sorok[0].eredmeny), y = k(sorok[1].eredmeny);
+    for (let i = 0; i < 3; i++) {
+      if (x[i] !== y[i]) { const a = x[i] > y[i] ? 0 : 1; ki.nyert = sorok[a].r; ki.vesztes = sorok[1 - a].r; return ki; }
+    }
+    ki.holtverseny = true;
+    return ki;
+  }
+  if (f.celertek === null || f.celertek === undefined) { ki.dontes = true; return ki; }
+  sorok.forEach((s) => { (szam(s.eredmeny.osszeg) >= szam(f.celertek) ? ki.sikeres : ki.sikertelen).push(s.r); });
+  return ki;
+}
+
+// Kire vonatkozik a következmény: kulcs (PROBA_KIRE) vagy résztvevő-azonosítók listája (csak a próba sorai közül).
+function probaErintettek(f, kire) {
+  const sorok = ((f && f.sorok) || []).map((s) => s.r);
+  if (Array.isArray(kire)) return kire.filter((id) => sorok.indexOf(id) >= 0);
+  const a = probaAllas(f);
+  if (kire === 'mind') return sorok;
+  if (kire === 'sikeres') return a.sikeres;
+  if (kire === 'sikertelen') return a.sikertelen;
+  if (kire === 'nyertes') return a.nyert ? [a.nyert] : [];
+  if (kire === 'vesztes') return a.vesztes ? [a.vesztes] : [];
+  return [];
+}
+
+// A következmény megtisztított alakja (a felület és a háttér ugyanazt kapja). null, ha nincs benne semmi.
+function probaKovetkezmeny(k) {
+  if (!k || typeof k !== 'object') return null;
+  const kire = Array.isArray(k.kire) ? k.kire.map((x) => String(x)).slice(0, 40) : (PROBA_KIRE.indexOf(k.kire) >= 0 ? k.kire : 'sikertelen');
+  const ki = { kire };
+  if (k.feltetel && (k.feltetel.kulcs || szovegVag(k.feltetel.nev, 60))) {
+    ki.feltetel = { kulcs: szovegVag(k.feltetel.kulcs, 40), nev: szovegVag(k.feltetel.nev, 60), korok: Math.max(0, Math.min(99, Math.round(szam(k.feltetel.korok)))) };
+  }
+  if (k.hatas && C.hatasCelAdat(k.hatas.cel) && szam(k.hatas.ertek)) {
+    ki.hatas = { cel: k.hatas.cel, ertek: Math.max(-20, Math.min(20, Math.round(szam(k.hatas.ertek)))), lejar: szovegVag(k.hatas.lejar, 24) || 'sajat_kor_vege',
+      korok: Math.max(1, Math.min(99, Math.round(szam(k.hatas.korok, 1)))), nev: szovegVag(k.hatas.nev, 60), tul: szovegVag(k.hatas.tul, 30) };
+  }
+  if (k.sebzes && szam(k.sebzes.mennyi) > 0) ki.sebzes = { mennyi: Math.min(999, Math.round(szam(k.sebzes.mennyi))), mod: k.sebzes.mod === 'atuto' ? 'atuto' : 'pancellal' };
+  return ki.feltetel || ki.hatas || ki.sebzes ? ki : null;
+}
+
+const probaPancel = (r) => szam((r.ertekek || {}).pancelertek) + C.hatasOsszeg(r, 'pancelertek');
+const nevLista = (cs, ids) => ids.map((id) => nevE(cs, id)).join(', ');
+
+// A következmény szövege a naplóba.
+function probaKovetkezmenySzoveg(cs, f, k) {
+  if (!k) return '';
+  const ids = probaErintettek(f, k.kire);
+  if (!ids.length) return 'nincs érintett, nem történt semmi';
+  const reszek = [];
+  if (k.feltetel) reszek.push((k.feltetel.nev || (C.FELTETELEK.find((x) => x.kulcs === k.feltetel.kulcs) || {}).nev || 'feltétel') + (k.feltetel.korok ? ` (${k.feltetel.korok} kör)` : ''));
+  if (k.hatas) reszek.push(`${(C.hatasCelAdat(k.hatas.cel) || {}).nev || k.hatas.cel} ${k.hatas.ertek > 0 ? '+' : '−'}${Math.abs(k.hatas.ertek)}`);
+  if (k.sebzes) reszek.push(`${k.sebzes.mennyi} sebzés${k.sebzes.mod === 'atuto' ? ' (átütő)' : ' (páncéllal)'}`);
+  return `${nevLista(cs, ids)}: ${reszek.join(', ')}`;
+}
+
+// A próba állásának egy mondata a naplóba (kész próbánál).
+function probaAllasSzoveg(cs, f) {
+  const a = probaAllas(f);
+  const celSzoveg = f.celertek !== null && f.celertek !== undefined && !f.celertek_rejtett ? ` (Célérték ${f.celertek})` : '';
+  if (!a.kesz) return '';
+  if (f.mod === 'szembe') {
+    if (a.holtverseny) return 'teljes holtverseny, újra kell dobni';
+    return `${nevE(cs, a.nyert)} nyert, ${nevE(cs, a.vesztes)} alulmaradt`;
+  }
+  if (a.dontes) return 'a DM dönt';
+  if (f.mod === 'egyeni') return (a.sikeres.length ? 'siker' : 'kudarc') + celSzoveg;
+  return `${a.sikeres.length ? 'sikerült: ' + nevLista(cs, a.sikeres) : 'senkinek nem sikerült'}${a.sikertelen.length ? '; nem sikerült: ' + nevLista(cs, a.sikertelen) : ''}${celSzoveg}`;
+}
+
+// A kiírás leírása a naplóhoz.
+function probaKiirasSzoveg(cs, m) {
+  const mod = PROBA_MODOK.indexOf(m.mod) >= 0 ? m.mod : 'egyeni';
+  const sorok = probaSorok(cs, m);
+  const cim = szovegVag(m.cim, 80) || (sorok[0] && sorok[0].proba_nev) || 'Próba';
+  const cel = probaCelertek(m.celertek);
+  const celSz = cel !== null && !m.celertek_rejtett && mod !== 'szembe' ? `, Célérték ${cel}` : '';
+  if (mod === 'szembe') return `${PROBA_MOD_NEV[mod]}: ${cim}: ${sorok.map((s) => `${s.nev} (${s.proba_nev || s.tul})`).join(' és ')}`;
+  return `${PROBA_MOD_NEV[mod]}: ${cim} (${(sorok[0] && sorok[0].proba_nev) || ''}${celSz}): ${nevLista(cs, sorok.map((s) => s.r))}`;
+}
+
+// A kiírt próba a csata függő listájába.
+function probaKiiras(x, m) {
+  const mod = PROBA_MODOK.indexOf(m.mod) >= 0 ? m.mod : 'egyeni';
+  const sorok = probaSorok(x, m);
+  if (!sorok.length || (mod === 'szembe' && sorok.length < 2)) return x;
+  x.fuggo = (x.fuggo || []).concat([{
+    id: ujId('p'), fajta: 'proba', mod, cim: szovegVag(m.cim, 80) || sorok[0].proba_nev || 'Próba',
+    celertek: mod === 'szembe' ? null : probaCelertek(m.celertek), celertek_rejtett: !!m.celertek_rejtett && mod !== 'szembe', sorok, kor: x.kor
+  }]);
+  return x;
+}
+
+const probaMasolat = (f, m) => ({ ...f, sorok: f.sorok.map((s) => (s.r === m.kinek ? { ...s, eredmeny: { osszeg: szam(m.osszeg), sarkany: szam(m.sarkany), tul: szam(m.tul) } } : s)) });
+
+function probaDobasSzoveg(cs, f, m) {
+  const sor = f.sorok.find((s) => s.r === m.kinek);
+  const mas = probaMasolat(f, m);
+  const a = probaAllas(mas);
+  const o = `${sor.nev}: ${sor.proba_nev || f.cim} ${szam(m.osszeg)}`;
+  if (!a.kesz) return `${o} (${mas.sorok.filter((s) => s.eredmeny).length}/${mas.sorok.length} dobott)`;
+  if (f.mod === 'egyeni') {
+    const vs = f.celertek !== null && f.celertek !== undefined && !f.celertek_rejtett ? ` vs ${f.celertek}` : '';
+    return `${o}${vs}: ${a.dontes ? 'a DM dönt' : (a.sikeres.length ? 'siker' : 'kudarc')}`;
+  }
+  if (f.mod === 'szembe') return `${f.cim}: ${mas.sorok.map((s) => `${s.nev} ${szam(s.eredmeny.osszeg)}`).join(', ')}: ${probaAllasSzoveg(cs, mas)}`;
+  return `${o}. ${f.cim} kész: ${probaAllasSzoveg(cs, mas)}`;
+}
+
+function probaDobas(x, m) {
+  const f = (x.fuggo || []).find((y) => y.id === m.proba_id && y.fajta === 'proba');
+  if (!f) return x;
+  const sor = f.sorok.find((s) => s.r === m.kinek);
+  if (!sor || sor.eredmeny) return x;
+  sor.eredmeny = { osszeg: szam(m.osszeg), sarkany: szam(m.sarkany), tul: szam(m.tul) };
+  C.probaBonuszFogyasztas(x, m.kinek);
+  // teljes holtversenynél a szembenálló próbát újra kell dobni
+  if (probaAllas(f).holtverseny) f.sorok.forEach((s) => { s.eredmeny = null; });
+  return x;
+}
+
+function probaLezaras(x, m) {
+  const f = (x.fuggo || []).find((y) => y.id === m.proba_id && y.fajta === 'proba');
+  if (!f) return x;
+  x.fuggo = x.fuggo.filter((y) => y.id !== f.id);
+  const k = m.megsem ? null : probaKovetkezmeny(m.kovetkezmeny);
+  if (!k) return x;
+  const ids = probaErintettek(f, k.kire).filter((id) => C.resztvevo(x, id));
+  ids.forEach((id) => {
+    if (k.feltetel) C.feltetelHozzaadas(x, id, { kulcs: k.feltetel.kulcs, nev: k.feltetel.nev, korok: k.feltetel.korok });
+    if (k.hatas) C.hatasHozzaadas(x, id, { nev: k.hatas.nev || f.cim, cel: k.hatas.cel, ertek: k.hatas.ertek, lejar: k.hatas.lejar, korok: k.hatas.korok, forras: f.cim, tul: k.hatas.tul });
+  });
+  if (k.sebzes && ids.length) C.sebzesOsztas(x, C.sebzesOsztasTerv(x, ids, k.sebzes.mennyi, k.sebzes.mod, probaPancel));
+  return x;
+}
+
 // ---------------- Segédek ----------------
 
 // A célpont Védekezése és Páncélértéke a csata állapotából (ertekek), a csata hatásaival. null, ha nem ismert.
@@ -2221,6 +2398,19 @@ function muveletLeiras(cs, m) {
       const allas = mutatvanyProbaAllas(masolat);
       if (!allas.kesz) return `${m.fel === 'tamado' ? f.tamado_nev : f.cel_nev}: ${f.nev} próbája ${szam(m.osszeg)}, a másik fél dobására vár`;
       return mutatvanyProbaSzoveg(masolat, allas);
+    }
+    case 'proba_kiir': return probaKiirasSzoveg(cs, m);
+    case 'proba_dobas': {
+      const f = ((cs.fuggo) || []).find((x) => x.id === m.proba_id && x.fajta === 'proba');
+      if (!f || !f.sorok.some((s) => s.r === m.kinek)) return 'Próba';
+      return probaDobasSzoveg(cs, f, m);
+    }
+    case 'proba_lezar': {
+      const f = ((cs.fuggo) || []).find((x) => x.id === m.proba_id && x.fajta === 'proba');
+      if (!f) return 'Próba lezárva';
+      if (m.megsem) return `Próba elvetve: ${f.cim}`;
+      const k = probaKovetkezmeny(m.kovetkezmeny);
+      return k ? `Próba lezárva (${f.cim}), következmény: ${probaKovetkezmenySzoveg(cs, f, k)} (DM)` : `Próba lezárva: ${f.cim}`;
     }
     default: return '';
   }
@@ -2336,6 +2526,9 @@ function muveletAlkalmazas(x, m) {
       mutatvanyKovetkezmeny(x, f, allas);
       return x;
     }
+    case 'proba_kiir': return probaKiiras(x, m);
+    case 'proba_dobas': return probaDobas(x, m);
+    case 'proba_lezar': return probaLezaras(x, m);
     default: return x;
   }
 }
@@ -2370,9 +2563,30 @@ function muveletEllenorzes(cs, m, { iranyitott = [], dm = false, szerzo = '' } =
     if (!dm && iranyitott.indexOf(f[m.fel]) < 0) return 'Ezt a próbát az irányítója dobja.';
     return null;
   }
+  if (m.tipus === 'proba_kiir') {
+    if (!dm) return 'Próbát csak a DM írhat ki.';
+    const sorok = probaSorok(cs, m);
+    if (!sorok.length) return 'Nincs érvényes résztvevő a próbához.';
+    if (m.mod === 'szembe' && sorok.length < 2) return 'A szembenálló próbához két résztvevő kell.';
+    return null;
+  }
+  if (m.tipus === 'proba_lezar') {
+    if (!dm) return 'A próbát csak a DM zárhatja le.';
+    if (!(cs.fuggo || []).some((x) => x.id === m.proba_id && x.fajta === 'proba')) return 'Ez a próba már lezárult.';
+    return null;
+  }
+  if (m.tipus === 'proba_dobas') {
+    const f = (cs.fuggo || []).find((x) => x.id === m.proba_id && x.fajta === 'proba');
+    if (!f) return 'Ez a próba már lezárult.';
+    const sor = f.sorok.find((s) => s.r === m.kinek);
+    if (!sor) return 'Ez a résztvevő nem dob ebben a próbában.';
+    if (sor.eredmeny) return 'Ezt az oldalt már dobták.';
+    if (!dm && iranyitott.indexOf(sor.r) < 0) return 'Ezt a próbát az irányítója dobja.';
+    return null;
+  }
   if (m.tipus === 'celpont_proba') {
     const f = (cs.fuggo || []).find((x) => x.id === m.proba_id);
-    if (!f || f.fajta === 'mutatvany') return 'Ez a próba már lezárult.';
+    if (!f || f.fajta === 'mutatvany' || f.fajta === 'proba') return 'Ez a próba már lezárult.';
     if (!dm && iranyitott.indexOf(f.cel) < 0) return 'Ezt a próbát a célpont irányítója dobja.';
     return null;
   }
@@ -2453,7 +2667,8 @@ function jatekosNezet(cs, { beallitas = {}, iranyitott = [], szerzo = '' } = {})
     sorrend: (cs.sorrend || []).filter((id) => !rejtett.has(id)), leptek: (cs.leptek || []).filter((id) => !rejtett.has(id)),
     oldalak: cs.oldalak, viszonyok: cs.viszonyok, csoportok: cs.csoportok, resztvevok,
     naplo: (cs.naplo || []).filter((n) => !n.dm), kulcsok: cs.kulcsok || [],
-    fuggo: (cs.fuggo || []).filter((f) => !rejtett.has(f.cel) && !rejtett.has(f.varazslo) && !rejtett.has(f.tamado)),
+    fuggo: (cs.fuggo || []).map((f) => (f.fajta === 'proba' ? { ...f, sorok: f.sorok.filter((s) => !rejtett.has(s.r)) } : f))
+      .filter((f) => (f.fajta === 'proba' ? f.sorok.length > 0 : !rejtett.has(f.cel) && !rejtett.has(f.varazslo) && !rejtett.has(f.tamado))),
     utolso_lepes: utolso ? { leiras: utolso.leiras || '', sajat: !!szerzo && utolso.szerzo === szerzo } : null,
     vedekezes_rejtett: !(beallitas && beallitas.celertek_rejtett === false),
     jatekos: true
@@ -2492,7 +2707,7 @@ function njkAllapotok(cs) {
   return Object.keys(m).map((k) => m[k]);
 }
 
-return { MUVELET_TIPUSOK, varazslatKifejezes, varazslatAdat, varazslatGyogyitasKocka, varazsHatasTerv, varazsHatasSzoveg, varazsKudarcSzoveg, varazsMutatvanyHatasok, MUTATVANY_PROBAK, mutatvanyProbak, FELELMETES, mutatvanyProbaAllas, celVedekezes, egyszeriMod, tamadasEredmeny, celpontProbaEredmeny, muveletLeiras, muveletAlkalmazas, muveletLepes, muveletEllenorzes, jatekosNezet, osszecsapasCsatabol, XP_BESOROLAS, csataKarakterei, njkAllapotok };
+return { MUVELET_TIPUSOK, varazslatKifejezes, varazslatAdat, varazslatGyogyitasKocka, varazsHatasTerv, varazsHatasSzoveg, varazsKudarcSzoveg, varazsMutatvanyHatasok, MUTATVANY_PROBAK, mutatvanyProbak, FELELMETES, mutatvanyProbaAllas, PROBA_MODOK, PROBA_MOD_NEV, PROBA_KIRE, probaSorok, probaAllas, probaErintettek, probaKovetkezmeny, probaKovetkezmenySzoveg, probaAllasSzoveg, celVedekezes, egyszeriMod, tamadasEredmeny, celpontProbaEredmeny, muveletLeiras, muveletAlkalmazas, muveletLepes, muveletEllenorzes, jatekosNezet, osszecsapasCsatabol, XP_BESOROLAS, csataKarakterei, njkAllapotok };
 })();
 
 const CsataMotor_ = Object.assign({}, _m_osszecsapas, _m_csata, _m_csatamuvelet);

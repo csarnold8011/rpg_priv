@@ -60,5 +60,9 @@ export const SUGO = {
   feltetel_levesz: 'Leveszi ezt a feltételt a résztvevőről.',
   statblokk: 'Megnyitja a lény teljes statblokkját (értékek, támadások, képességek).',
   karakterlap: 'Megnyitja a karakter teljes lapját.',
+  proba_kiir: 'Próbát ír ki a résztvevőnek: egyéni (Célértékkel), szembenálló (két résztvevő, a nagyobb összeg nyer) vagy csoportos (kijelölt résztvevők, közös Célérték). A karakterét a játékosa is dobhatja a telefonján, az NJK-ét te.',
+  proba_alkalmaz: 'Alkalmazza a kiválasztott következményt az érintettekre (feltétel, hatás, sebzés), és lezárja a próbát. Visszavonható.',
+  proba_lezar: 'Lezárja a próbát következmény nélkül. Az eredmények a csata naplójában maradnak.',
+  proba_elvet: 'Elveti a próbát: semmit nem alkalmaz. A már megtörtént dobások a naplóban maradnak.',
   rogzites: 'Rögzíti a beírt szabad cselekvést a kiválasztott fajtával; elfogyasztja a hozzá tartozó cselekvést ebben a körben.'
 };

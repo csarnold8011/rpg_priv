@@ -22,6 +22,7 @@ import { FegyverKeziAblak } from './fegyverkezi.js';
 import { BEEPITETT_IDK, vanBeepitett, nezetBeepitett } from '../karakter/fegyver.js';
 import { atallit } from '../karakter/adat.js';
 import { CsataKezben, karakterKezbol } from './kezben.js';
+import { ProbaKiirasAblak, ProbaDobasKartya, ProbaAllasKartya } from './csataproba.js';
 import { Hatasok, Kapcsolok, FeltetelModosito, feltetelModositoAdat, KORULMENYEK, korulmenyModositok, hatasSzoveg } from './hatasok.js';
 import { index as szabalyIndex } from '../karakter/szabalyindex.js';
 import * as C from '../jatek/csata.js';
@@ -350,7 +351,7 @@ export function CsataOldal({ kampanyId, id, Oldalfej }) {
       <div className="verem">
         <${KorPanel} ...${ctx} lezart=${lezart}/>
         ${(cs.fuggo || []).length ? html`<${K.Panel} title="Függő próbák">
-          <p className="halvany kicsi" style=${{ marginTop: 0 }}>A varázslatok célpontjainak és a mutatványoknak a próbái. A karakterek oldalát a játékosuk is dobhatja a telefonján.</p>
+          <p className="halvany kicsi" style=${{ marginTop: 0 }}>A varázslatok célpontjainak, a mutatványoknak és a kiírt próbáknak a dobásai. A karakterek oldalát a játékosuk is dobhatja a telefonján.</p>
           <${CelpontProbak} cs=${cs} nezetek=${nezetek} vegrehajt=${vegrehajt} dobasNaplo=${dobasNaplo}/>
         <//>` : null}
         <${SorrendPanel} ...${ctx} kij=${kij}/>
@@ -367,6 +368,7 @@ export function CsataOldal({ kampanyId, id, Oldalfej }) {
     ${ablak && ablak.tipus === 'tamadas' ? html`<${TamadasAblak} ...${ctx} dm tamadoId=${ablak.tamado} cselekves=${ablak.cselekves} tamadas=${ablak.tamadas} onBezar=${() => setAblak(null)}/>` : null}
     ${ablak && ablak.tipus === 'varazslat' ? html`<${VarazslatAblak} ...${ctx} varazsloId=${ablak.varazslo} onBezar=${() => setAblak(null)}/>` : null}
     ${ablak && ablak.tipus === 'gyogyitas' ? html`<${GyogyitasAblak} ...${ctx} gyogyitoId=${ablak.gyogyito} onBezar=${() => setAblak(null)}/>` : null}
+    ${ablak && ablak.tipus === 'proba' ? html`<${ProbaKiirasAblak} ...${ctx} kezdoR=${ablak.r} onBezar=${() => setAblak(null)}/>` : null}
     ${ablak && ablak.tipus === 'hozzaadas' ? html`<${HozzaadasAblak} ...${ctx} allapot=${allapot} onBezar=${() => setAblak(null)}/>` : null}
     ${ablak && ablak.tipus === 'statblokk' ? html`<${StatblokkAblak} r=${ablak.r} allapot=${allapot} lapok=${lapok} onBezar=${() => setAblak(null)}/>` : null}
     ${ablak && ablak.tipus === 'lezaras' ? html`<${LezarasAblak} cs=${cs} id=${id} kampanyId=${kampanyId} allapot=${allapot} lapok=${lapok} szerver=${sz}
@@ -407,7 +409,7 @@ function LezarasAblak({ cs, id, kampanyId, allapot, lapok, szerver, frissit, onB
     }, 'A csata lezárult.')}>${csKarakterek.length ? 'Lezárás és XP' : 'Lezárás'}<//>`}>
     <div className="verem">
       <${CsataOsszegzes} cs=${cs}/>
-      ${(cs.fuggo || []).length ? html`<${Uzenet} tonus="warning">Még ${cs.fuggo.length} célpont próbája függőben: lezáráskor elmarad.<//>` : null}
+      ${(cs.fuggo || []).length ? html`<${Uzenet} tonus="warning">Még ${cs.fuggo.length} függő próba van: lezáráskor elmarad.<//>` : null}
       <p className="kicsi" style=${{ margin: 0 }}>Becsült nehézség: <strong>${nehezseg.becsles || 'nincs becslés'}</strong>${nehezseg.xp ? `, XP-javaslat ${nehezseg.xp}` : ''}${osszecsapas ? '' : ' (a csata résztvevőiből)'}.
         A lezárás után az XP-kiosztás nyílik meg ezzel a besorolással; ott módosíthatod vagy kihagyhatod.</p>
       ${njkDb ? html`<${Jelolo} checked=${njkIr} onChange=${setNjkIr}>Az NJK-k Egészsége, Mágiapontja és feltételei visszaíródnak az NJK-tárba (${njkDb})<//>` : null}
@@ -667,6 +669,11 @@ function ResztvevoPanel({ cs, r, nz, lep, vegrehajt, setAblak, lapok, dobasNaplo
       </div>` : null}
 
       ${nz && allapot ? html`<${CsataKezben} r=${r} cs=${cs} nz=${nz} allapot=${allapot} lapok=${lapok} vegrehajt=${vegrehajt} dm=${true}/>` : null}
+
+      <div className="gombsor gombsor--szoros">
+        <${Tipp} szoveg=${SG.SUGO.proba_kiir}><${K.Button} size="sm" variant="secondary" disabled=${cs.allapot === 'lezart'}
+          onClick=${() => setAblak({ tipus: 'proba', r: r.id })}>Próba…<//><//>
+      </div>
 
       ${nz ? html`<details className="lenyilo">
         <summary>Fegyverek és támadások módosítása</summary>
@@ -1210,6 +1217,11 @@ export function CelpontProbak({ cs, nezetek, vegrehajt, dobasNaplo, iranyitott =
   const sajat = (id) => !iranyitott || iranyitott.includes(id);
   const kartyak = [];
   (cs.fuggo || []).forEach((f) => {
+    if (f.fajta === 'proba') { // 8.6: általános próba: a DM összesítője, és minden még nem dobott sor kártyája az irányítójának
+      if (!iranyitott) kartyak.push(html`<${ProbaAllasKartya} key=${f.id + 'allas'} f=${f} cs=${cs} vegrehajt=${vegrehajt}/>`);
+      f.sorok.forEach((s) => { if (!s.eredmeny && sajat(s.r)) kartyak.push(html`<${ProbaDobasKartya} key=${f.id + s.r} f=${f} sor=${s} cs=${cs} nz=${nezetek[s.r]} vegrehajt=${vegrehajt} dobasNaplo=${dobasNaplo} nagy=${nagy} dm=${!iranyitott}/>`); });
+      return;
+    }
     if (f.fajta !== 'mutatvany') { if (sajat(f.cel)) kartyak.push(html`<${CelpontProbaKartya} key=${f.id} f=${f} cs=${cs} nz=${nezetek[f.cel]} vegrehajt=${vegrehajt} dobasNaplo=${dobasNaplo} nagy=${nagy}/>`); return; }
     ['tamado', 'cel'].forEach((fel) => {
       if (fel === 'cel' && f.tipus !== 'ellen') return;
